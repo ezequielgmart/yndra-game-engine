@@ -1,10 +1,14 @@
 from ..entities.entity import Entity
 from ..utils.os_utils import OsHandler
 from ..utils.config import COMPONENT_REGISTRY
-
 from typing import Any, Dict, List
 
+# pygame is only needed as 'contract'
 import pygame
+
+
+
+
 
 class GameLoopSystem:
     """
