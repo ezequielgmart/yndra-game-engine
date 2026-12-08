@@ -1,0 +1,43 @@
+#pragma once 
+
+namespace aurora { 
+
+    class Scene; 
+
+    /*
+        PhysicsSystem
+        -------------
+        Runs the "detect + resolve" phase of a fixed step, AFTER every Body2D has
+        already integrated its velocity into its Transform (Body2D::onFixedUpdate).
+
+        Responsibilities (and nothing else):
+            1. Collect every object that has BOTH a Collider and a Transform.
+            2. Test every pair with Collider::overlaps().
+            3. For each overlapping pair that is not separated:
+                a. fire onCollisionEnter() on BOTH colliders (A first, then B);
+                b. compute collision normal + penetration;
+                c. reflect the velocity of the DYNAMIC body (one with a Body2D);
+                    a collider with NO Body2D is treated as STATIC (walls, paddle);
+                d. push the Transform out of penetration (positional correction).
+
+        Design rules:
+            - It KNOWS COMPONENTS, NOT ENTITIES. It never mentions Ball, Paddle, Brick.
+            - It does NOT store a per-object cache across frames: it rebuilds a small
+            temporary list each step from the Scene (single forEachObject pass).
+            - It never moves an object through anything other than its Transform, which
+            remains the single source of truth for position.
+
+        Determinism: callers must invoke step() exactly once per fixed step, after
+        integration, so physics is identical regardless of framerate.
+    */
+
+    class BasicPhysicsSystem {
+        public:
+            BasicPhysicsSystem() = default;
+            ~BasicPhysicsSystem() = default;
+
+            // Detect + resolve one fixed step over the given scene.
+            void step(Scene& scene);
+    };
+
+}

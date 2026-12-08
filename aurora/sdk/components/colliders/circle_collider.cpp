@@ -1,0 +1,44 @@
+#include "circle_collider.h"
+#include "box_collider.h"
+#include "components/transform/transform.h"
+
+namespace aurora {
+
+CircleCollider::CircleCollider(GameObject* owner, float radius)
+    : Collider(owner), radius_(radius) {}
+
+float CircleCollider::getX() const {
+    // Without a Transform we cannot report a position. Falling back to 0 keeps the
+    // caller's math well-defined; overlap methods already guard against transform_.
+    return transform_ != nullptr ? transform_->getX() : 0.0f;
+}
+
+float CircleCollider::getY() const {
+    return transform_ != nullptr ? transform_->getY() : 0.0f;
+}
+
+bool CircleCollider::overlaps(const Collider& other) const {
+    // Double dispatch: let the OTHER collider decide how its shape compares to a circle.
+    return other.overlapsCircle(*this);
+}
+
+bool CircleCollider::overlapsCircle(const CircleCollider& other) const {
+    if (transform_ == nullptr || other.transform_ == nullptr) return false;
+
+    const float dx = getX() - other.getX();
+    const float dy = getY() - other.getY();
+
+    const float radiusSum = radius_ + other.radius_;
+    const float distSq = dx * dx + dy * dy;
+
+    // Compare squared distances to avoid a sqrt.
+    return distSq <= radiusSum * radiusSum;
+}
+
+bool CircleCollider::overlapsBox(const BoxCollider& other) const {
+    // Delegate: the actual box-vs-circle math lives in BoxCollider. Swapping the
+    // operand order via the other's method keeps a single source of truth.
+    return other.overlapsCircle(*this);
+}
+
+} // namespace aurora
