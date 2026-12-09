@@ -37,7 +37,8 @@ namespace aurora {
     private:
         World() = default;
         Scene* _scene = nullptr;
-        bool debug_mode_on = true;  std::vector<int> display = {0, 0};
+        bool debug_mode_on = false; 
+         std::vector<int> display = {0, 0};
     };
 
 } // namespace aurora

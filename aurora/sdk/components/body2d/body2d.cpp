@@ -1,6 +1,8 @@
 #include "body2d.h"
 #include "components/transform/transform.h"   // full Transform definition (setPosition/getX/getY)
 
+#include "components/registry/component_registry.h"
+
 namespace aurora { 
 
     Body2D::Body2D(GameObject* owner) 
@@ -42,4 +44,7 @@ namespace aurora {
 
         t->setPosition(nextX, nextY);
     }
+    
+AURORA_REGISTER_COMPONENT("Body2D", Body2D);
 }
+

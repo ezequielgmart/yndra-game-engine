@@ -31,7 +31,7 @@ static void buildTopWallGameObj(aurora::Scene& scene){
     auto* go = scene.createGameObject("wall-1", initial_x, initial_y);  //  
 
     // Physics footprint: same size, centered on the Transform by convention.
-    go->addComponent<aurora::BoxCollider>(width, height);
+    go->addComponent<PaddleCollider>(width, height);
 
     // Created BY NAME via the ComponentRegistry: no need to include the
     // component's header/.cpp here. The type self-registers inside
@@ -49,7 +49,7 @@ static void buildLeftWallGameObj(aurora::Scene& scene){
     auto* go = scene.createGameObject("wall-2", initial_x, initial_y);  //  
 
     // Physics footprint: same size, centered on the Transform by convention.
-    go->addComponent<aurora::BoxCollider>(width, height);
+    go->addComponent<PaddleCollider>(width, height);
 
     // Created BY NAME via the ComponentRegistry: no need to include the
     // component's header/.cpp here. The type self-registers inside
@@ -69,7 +69,7 @@ static void buildRightWallGameObj(aurora::Scene& scene){
     auto* go = scene.createGameObject("wall-3", initial_x, initial_y);  //  
 
     // Physics footprint: same size, centered on the Transform by convention.
-    go->addComponent<aurora::BoxCollider>(width, height);
+    go->addComponent<PaddleCollider>(width, height);
 
     // Created BY NAME via the ComponentRegistry: no need to include the
     // component's header/.cpp here. The type self-registers inside
@@ -98,8 +98,8 @@ static void buildPaddleGameObj(aurora::Scene& scene){
 
     float paddle_initial_x = 400.0f;
     float paddle_initial_y = 550.0f;
-    float paddle_width = 125.0f;
-    float paddle_height = 15.0f;
+    float paddle_width = 170.0f;
+    float paddle_height = 17.0f;
 
     auto* go_paddle = scene.createGameObject("paddle-1", paddle_initial_x, paddle_initial_y);  //  
 
@@ -124,13 +124,13 @@ static void buildPaddleGameObj(aurora::Scene& scene){
 /* TODO: this methods is just a place holder, I expected to change this approach when I start to use the json files to declare the game-objs - levels */
 
 static void buildBallGameObj(aurora::Scene& scene){ 
-    std::string SPRITE = R"(C:\Users\jerem\Documents\yndra-game-engine\examples\brick_breakers\assets\ball_blue_16x16.png)";
+    std::string SPRITE = R"(C:\Users\jerem\Documents\yndra-game-engine\examples\brick_breakers\assets\ball_white_25x25.png)";
 
     float initial_x = 400.0f;
-    float initial_y = 540.0f;
-    float width = 16.0f;
-    float height = 16.0f;
-    float diameter = 16.0f;
+    float initial_y = 530.0f;
+    float width = 25.0f;
+    float height = 25.0f;
+    float diameter = 25.0f;
     float ballRadius = diameter * 0.5f;   
 
 

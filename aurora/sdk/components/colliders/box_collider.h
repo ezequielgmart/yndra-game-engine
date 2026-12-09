@@ -20,7 +20,7 @@ class BoxCollider : public Collider {
 public:
     // Creates a box collider centered on the owner's Transform.
     // width/height are the full extents (not half-extents).
-    BoxCollider(GameObject* owner, float width, float height);
+    BoxCollider(GameObject* owner, float width = 0.0f, float height = 0.0f);
 
     ~BoxCollider() override = default;
 
@@ -30,6 +30,8 @@ public:
 
     float getWidth()  const { return width_; }
     float getHeight() const { return height_; }
+    
+    void setSize(float width, float height) { width_ = width; height_ = height; }
 
 private:
     float width_  { 0.0f };

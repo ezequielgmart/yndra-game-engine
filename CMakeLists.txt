@@ -10,6 +10,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(SDL2 CONFIG REQUIRED)
 find_package(SDL2_image CONFIG REQUIRED)
 
+find_package(nlohmann_json CONFIG REQUIRED)   
+
 # 2. Collect all .cpp files from the new architecture.
 #    CONFIGURE_DEPENDS re-scans the tree on every build, so adding/removing a
 #    .cpp is picked up automatically — no manual reconfigure required.
@@ -36,6 +38,7 @@ target_link_libraries(aurora PRIVATE
     SDL2::SDL2main
     SDL2::SDL2
     SDL2_image::SDL2_image
+    nlohmann_json::nlohmann_json   
 )
 
 # 6. Compiler flags

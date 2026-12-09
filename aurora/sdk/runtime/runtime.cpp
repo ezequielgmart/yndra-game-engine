@@ -37,7 +37,7 @@ namespace aurora {
 
         scene.setInput(input_);
 
-        
+
 
         RenderSystem renderSystem;   // stateless; reused every frame
             

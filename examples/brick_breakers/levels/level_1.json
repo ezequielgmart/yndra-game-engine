@@ -1,0 +1,14 @@
+{
+  "name": "level1",
+  "game_objects": {
+    "entities": [
+      {
+        "entity_id": "ball-1",
+        "components": [
+          { "type": "render", "data": { "texture": "C:/Users/jerem/Documents/yndra-game-engine/examples/brick_breakers/assets/ball_white_25x25.png", "w": 800, "h": 600 } },
+          { "type": "position", "data": { "x": 0, "y": 0 } }
+        ]
+      }
+    ]
+  }
+}

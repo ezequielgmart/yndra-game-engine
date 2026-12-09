@@ -17,6 +17,11 @@
 #include <string> 
 
 
+#include "utils/json_handler.h"
+
+#include <cstdio>
+
+
 int main(int argc, char* argv[]) {
     (void)argc; (void)argv;
 
@@ -32,6 +37,13 @@ int main(int argc, char* argv[]) {
     aurora::Scene scene;
     aurora::World::instance().loadScene(scene);
 
+
+    std::string level_json_file = R"(C:\Users\jerem\Documents\yndra-game-engine\examples\brick_breakers\levels\level_1.json)"; 
+
+    nlohmann::json level_parsed = aurora::JsonFileLoader::load(level_json_file);
+
+    
+    std::printf("[level content]\n%s\n", level_parsed.dump(2).c_str());
 
     scene.setInput(&input);        // <--  inject BEFORE creating objects
 
