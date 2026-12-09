@@ -1,7 +1,6 @@
 #include "runtime/runtime.h"
 #include "scene/scene.h"
-
-#include "src/levels/level1_builder.h"
+#include "scene/scene_manager.h"     // <-- NEW: aurora::SceneManager
 
 // ------ systems ---------------------
 #include "systems/render/SDLRenderer.h"
@@ -11,15 +10,6 @@
 // ------ Singleton ---------------------
 #include "world/world.h"
 
-// ---- libs --------------------------
-#include <filesystem>
-#include <iostream>
-#include <string> 
-
-
-#include "utils/json_handler.h"
-
-#include <cstdio>
 
 
 int main(int argc, char* argv[]) {
@@ -35,21 +25,29 @@ int main(int argc, char* argv[]) {
 
     aurora::SDLInput input;
     aurora::Scene scene;
-    aurora::World::instance().loadScene(scene);
+    aurora::World::instance().loadScene(scene); // load an empty scene, then this scene is full using a build funtion below. 
 
 
-    std::string level_json_file = R"(C:\Users\jerem\Documents\yndra-game-engine\examples\brick_breakers\levels\level_1.json)"; 
-
-    nlohmann::json level_parsed = aurora::JsonFileLoader::load(level_json_file);
-
+    // 3) Build the level from JSON instead of the hardcoded builder.
+    //    Paths are relative to the working directory of the process
+    //    (build/ when launched via build.py). Keep the absolute path here until
+    //    an asset-root resolution step exists.
     
-    std::printf("[level content]\n%s\n", level_parsed.dump(2).c_str());
+    // TODO: work in a project config file with all project data including all the levels available and which one should be the first level available. 
+    const std::string level_json_file =
+        R"(C:\Users\jerem\Documents\yndra-game-engine\examples\brick_breakers\levels\level_1.json)";
+
+    aurora::SceneManager::loadScene(level_json_file);
+
 
     scene.setInput(&input);        // <--  inject BEFORE creating objects
 
-    brick_breakers::buildLevel1(scene);         // <-- now every GameObject gets the input
+    // brick_breakers::buildLevel1(scene);         // <-- now every GameObject gets the input
+
+    // SceneManager:loadScene
 
     aurora::Runtime runtime{/* IRenderer* */ &renderer, /* IInput* */ &input};
+
     runtime.run(scene);
 
     renderer.shutdown();

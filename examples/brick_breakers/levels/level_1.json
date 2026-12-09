@@ -1,14 +1,88 @@
 {
   "name": "level1",
-  "game_objects": {
-    "entities": [
-      {
-        "entity_id": "ball-1",
-        "components": [
-          { "type": "render", "data": { "texture": "C:/Users/jerem/Documents/yndra-game-engine/examples/brick_breakers/assets/ball_white_25x25.png", "w": 800, "h": 600 } },
-          { "type": "position", "data": { "x": 0, "y": 0 } }
-        ]
-      }
-    ]
-  }
+  "game_objects": [
+    {
+      "entity_id": "level_manager-1",
+      "components": [
+        {
+          "type": "Transform",
+          "data": { "x": -100.0, "y": -100.0, "rotation": 0.0, "scale": 1.0 }
+        },
+        { "type": "Level1Manager" },
+        { "type": "LifesSystem" }
+      ]
+    },
+    {
+      "entity_id": "wall-1",
+      "components": [
+        {
+          "type": "Transform",
+          "data": { "x": 395.0, "y": 0.0, "rotation": 0.0, "scale": 1.0 }
+        },
+        { "type": "BoxCollider", "data": { "width": 805.0, "height": 1.0 } }
+      ]
+    },
+    {
+      "entity_id": "wall-2",
+      "components": [
+        {
+          "type": "Transform",
+          "data": { "x": 0.0, "y": 100.0, "rotation": 0.0, "scale": 1.0 }
+        },
+        { "type": "BoxCollider", "data": { "width": 1.0, "height": 1000.0 } }
+      ]
+    },
+    {
+      "entity_id": "wall-3",
+      "components": [
+        {
+          "type": "Transform",
+          "data": { "x": 800.0, "y": 100.0, "rotation": 0.0, "scale": 1.0 }
+        },
+        { "type": "BoxCollider", "data": { "width": 1.0, "height": 1000.0 } }
+      ]
+    },
+    {
+      "entity_id": "paddle-1",
+      "components": [
+        {
+          "type": "Transform",
+          "data": { "x": 400.0, "y": 550.0, "rotation": 0.0, "scale": 1.0 }
+        },
+        {
+          "type": "SpriteRender",
+          "data": {
+            "sprite": "C:/Users/jerem/Documents/yndra-game-engine/examples/brick_breakers/assets/paddle_white_125x25.png",
+            "width": 170.0,
+            "height": 17.0
+          }
+        },
+        { "type": "PaddleCollider", "data": { "width": 170.0, "height": 17.0 } },
+        { "type": "PaddleController" }
+      ]
+    },
+    {
+      "entity_id": "ball-1",
+      "components": [
+        {
+          "type": "Transform",
+          "data": { "x": 400.0, "y": 530.0, "rotation": 0.0, "scale": 1.0 }
+        },
+        {
+          "type": "SpriteRender",
+          "data": {
+            "sprite": "C:/Users/jerem/Documents/yndra-game-engine/examples/brick_breakers/assets/ball_white_25x25.png",
+            "width": 25.0,
+            "height": 25.0
+          }
+        },
+        { "type": "CircleCollider", "data": { "radius": 12.5 } },
+        {
+          "type": "Body2D",
+          "data": { "is_kinematic": true, "velocity_x": 0.0, "velocity_y": 0.0 }
+        },
+        { "type": "BallMotor" }
+      ]
+    }
+  ]
 }

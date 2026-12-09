@@ -123,6 +123,9 @@ namespace aurora {
             // ---- RENDER ----
             renderer_->beginFrame();
             renderer_->clear(Color{ 0, 0, 0, 255 });
+
+
+
             renderSystem.draw(scene, *renderer_);
 
             // ---- conditional render for colliders and other stuff 

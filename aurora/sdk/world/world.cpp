@@ -1,6 +1,7 @@
 #include "world.h"
 #include "scene/scene.h"  
 #include <vector> 
+#include <iostream>
 
 namespace aurora {
     class GameObject; 
@@ -25,6 +26,13 @@ namespace aurora {
         display = {width, height};
     }
 
+    void World::clearDebugConsole(){
+
+        // ANSI: ESC[2J = erase whole screen, ESC[1;1H = move cursor to home.
+        // std::flush forces the sequence out NOW instead of waiting for the buffer,
+        // so it is not emitted after (and thus erased by) later output.
+        std::cout << "\033[2J\033[1;1H" << std::flush;
+    }
     GameObject* World::createGameObject(const std::string& name, float x, float y) {
         if (!_scene) return nullptr;             // no scene loaded yet
         return _scene->createGameObject(name, x, y);

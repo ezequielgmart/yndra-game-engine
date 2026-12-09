@@ -24,7 +24,8 @@ namespace aurora {
         void   loadScene(Scene& scene);  
         void setDebugModeOn(bool value); 
         void setDisplay(int width, int height); 
-
+        void clearDebugConsole(); 
+        
         // getters       
         Scene* getLoadedScene() const;         
         bool getDebugModeOn() const;
