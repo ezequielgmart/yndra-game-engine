@@ -14,9 +14,12 @@
 #include "components/colliders/circle_collider.h"
 #include "components/body2d/body2d.h"
 
+#include "data/resource_manager.h" 
+
 #include <nlohmann/json.hpp>
 #include <cstdio>
 #include <string>
+#include <string_view>
 
 namespace aurora {
 
@@ -53,14 +56,19 @@ void applyComponentData(Component& component, const nlohmann::json& data,
 
     // ---- SpriteRender ("render" component) --------------------------------
     if (auto* s = dynamic_cast<SpriteRender*>(&component)) {
-        // Accept "sprite" (current key). "texture" is kept as a fallback so older
-        // level files keep loading; prefer "sprite" going forward.
+
+        /********************************* 
+
+            The JSON already carries the CANONICAL LOGICAL KEY. The engine does not translate names: normalization (extension, folders) is the ResourcesManager's concern (devPathFor / pack keys).
+
+        
+        ****************************************/
+
         if (data.contains("sprite")) {
             s->setSpritePath(data.value("sprite", std::string{}));
         } else if (data.contains("texture")) {
             s->setSpritePath(data.value("texture", std::string{}));
         }
-        // width/height are FULL sizes (not half-extents), matching the component.
         s->setWidth(data.value("width",  s->getWidth()));
         s->setHeight(data.value("height", s->getHeight()));
         return;

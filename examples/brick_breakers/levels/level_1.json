@@ -52,9 +52,9 @@
         {
           "type": "SpriteRender",
           "data": {
-            "sprite": "C:/Users/jerem/Documents/yndra-game-engine/examples/brick_breakers/assets/paddle_white_125x25.png",
-            "width": 170.0,
-            "height": 17.0
+            "sprite": "paddle_white_125x25",
+            "width": 125.0,
+            "height": 10.0
           }
         },
         { "type": "PaddleCollider", "data": { "width": 170.0, "height": 17.0 } },
@@ -71,7 +71,7 @@
         {
           "type": "SpriteRender",
           "data": {
-            "sprite": "C:/Users/jerem/Documents/yndra-game-engine/examples/brick_breakers/assets/ball_white_25x25.png",
+            "sprite": "ball_white_25x25",
             "width": 25.0,
             "height": 25.0
           }

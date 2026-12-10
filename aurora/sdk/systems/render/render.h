@@ -7,6 +7,7 @@ namespace aurora {
     class Scene; 
     class IRenderer;
 
+    class ResourcesManager;   // forward declaration, only used by reference
     
     /*
      * RenderSystem
@@ -36,7 +37,7 @@ namespace aurora {
 
             // Draws every renderable object in `scene` using `renderer`.
             // Call once per frame, between the backend's begin/end frame.
-            void draw(Scene& scene, IRenderer& renderer);
+            void draw(Scene& scene, IRenderer& renderer, ResourcesManager& resources);
 
 
             // NEW: draws the collider shapes on top of sprites (debug only).

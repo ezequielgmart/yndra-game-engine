@@ -3,18 +3,33 @@
 #include "systems/input/IInput.h"
 #include "scene/scene.h"
 #include "systems/render/render.h"
+#include "data/resource_manager.h"
 #include "world/world.h"
 
 namespace aurora {
 
     Runtime::Runtime(IRenderer* renderer, IInput* input)
-        : renderer_(renderer), input_(input) {}
+        : renderer_(renderer), input_(input) {
 
-    Runtime::~Runtime() = default;
+        // Build the manager once. It needs the renderer to upload textures.
+        // Guard against a null renderer: leave resources_ null and bail in run().
+        if (renderer_) {
+            resources_ = std::make_unique<ResourcesManager>(*renderer_);
+        }
+    }
+    
+    Runtime::~Runtime() {
+        // Free GPU textures while the renderer is still alive, then release
+        // the manager. This keeps the destruction order safe.
+        if (resources_) {
+            resources_->clear();
+        }
+    }
+    
 
     void Runtime::run(Scene& scene) {
 
-        if (!renderer_ || !input_) return;
+        if (!renderer_ || !input_ || !resources_) return;
 
         /*
         
@@ -126,7 +141,7 @@ namespace aurora {
 
 
 
-            renderSystem.draw(scene, *renderer_);
+            renderSystem.draw(scene, *renderer_, *resources_);
 
             // ---- conditional render for colliders and other stuff 
             if (aurora::World::instance().getDebugModeOn()) renderSystem.drawColliders(scene, *renderer_);

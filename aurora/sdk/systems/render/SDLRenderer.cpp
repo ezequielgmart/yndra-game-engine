@@ -1,95 +1,110 @@
-#include "SDLRenderer.h"
-#include <SDL2/SDL_image.h>
+#include "SDLRenderer.h"          
+#include <SDL2/SDL_image.h>     
 #include <iostream>
 
-aurora::TextureHandle SDLRenderer::loadTexture(const std::string& path) {
-    if (!r) {
-        std::cerr << "loadTexture: renderer not initialized\n";
+// -----------------------------------------------------------------------------
+// Texture upload
+// -----------------------------------------------------------------------------
+aurora::TextureHandle SDLRenderer::createTextureFromMemory(const void* data,
+                                                           std::size_t size) {
+    if (!data || size == 0 || !renderer_) return 0;
+
+    // Wrap the caller-owned bytes in an SDL_RWops over const memory.
+    // SDL_RWFromConstMem does NOT copy: 'data' must stay alive during the call.
+    // Safe here: the ResourceManager's std::vector outlives this function and
+    // IMG_LoadTexture_RW decodes synchronously.
+    SDL_RWops* rw = SDL_RWFromConstMem(data, static_cast<int>(size));
+    if (!rw) return 0;
+
+    // freesrc = 1: let SDL close the RWops for us on success.
+    SDL_Texture* tex = IMG_LoadTexture_RW(renderer_, rw, 1);
+    if (!tex) {
+        // On failure SDL does NOT free the RWops, so we must.
+        SDL_RWclose(rw);
         return 0;
     }
 
-    auto cached = textureByPath.find(path);
-    if (cached != textureByPath.end()) return cached->second;
-
-    SDL_Surface* surface = IMG_Load(path.c_str());
-    if (!surface) {
-        std::cerr << "IMG_Load failed (" << path << "): " << IMG_GetError() << '\n';
-        return 0;
+    // Allocate a recycled handle or a brand new one.
+    aurora::TextureHandle handle = 0;
+    if (!freeHandles_.empty()) {
+        handle = freeHandles_.back();
+        freeHandles_.pop_back();
+    } else {
+        handle = nextHandle_++;
     }
 
-    SDL_Texture* texture = SDL_CreateTextureFromSurface(r, surface);
-    SDL_FreeSurface(surface);
-
-    if (!texture) {
-        std::cerr << "SDL_CreateTextureFromSurface failed: " << SDL_GetError() << '\n';
-        return 0;
-    }
-
-    static aurora::TextureHandle nextHandle = 1;
-    aurora::TextureHandle handle = nextHandle++;
-
-    texturePool[handle] = texture;
-    textureByPath[path] = handle;
-
+    texturePool[handle] = tex;
     return handle;
 }
 
+void SDLRenderer::destroyTexture(aurora::TextureHandle handle) {
+    auto it = texturePool.find(handle);
+    if (it == texturePool.end()) return;   // unknown handle: ignore silently
+
+    if (it->second) SDL_DestroyTexture(it->second);
+    texturePool.erase(it);
+    freeHandles_.push_back(handle);        // recycle the id for future textures
+}
+
+// -----------------------------------------------------------------------------
+// Drawing
+// -----------------------------------------------------------------------------
 void SDLRenderer::drawSprite(aurora::TextureHandle tex,
                              aurora::Rect src,
                              aurora::Rect dst,
                              float rotation,
                              aurora::Color tint) {
+    if (!renderer_) return;
+
     auto it = texturePool.find(tex);
-    if (it == texturePool.end()) return;
+    if (it == texturePool.end() || !it->second) return;
 
     SDL_Texture* t = it->second;
 
-    // If the caller passes an empty source rect (w == 0 || h == 0), draw the
-    // FULL texture. The backend knows the real pixel size, so the game layer
-    // never has to hard-code atlas dimensions; it just scales to `dst`.
+    // Empty source rect (w/h <= 0) means "draw the full texture". The backend
+    // knows the real pixel size, so the game never hard-codes atlas dimensions.
     int fullW = 0, fullH = 0;
     SDL_QueryTexture(t, nullptr, nullptr, &fullW, &fullH);
 
-    SDL_Rect s{ (int)src.x, (int)src.y,
-                src.w > 0.f ? (int)src.w : fullW,
-                src.h > 0.f ? (int)src.h : fullH };
-    SDL_Rect d{ (int)dst.x, (int)dst.y, (int)dst.w, (int)dst.h };
+    SDL_Rect s{ static_cast<int>(src.x), static_cast<int>(src.y),
+                src.w > 0.f ? static_cast<int>(src.w) : fullW,
+                src.h > 0.f ? static_cast<int>(src.h) : fullH };
+    SDL_Rect d{ static_cast<int>(dst.x), static_cast<int>(dst.y),
+                static_cast<int>(dst.w), static_cast<int>(dst.h) };
 
     SDL_SetTextureColorMod(t, tint.r, tint.g, tint.b);
+    SDL_SetTextureAlphaMod(t, tint.a);
 
-    // NOTE: IRenderer documents rotation in radians, but SDL expects degrees.
-    // Convert when rotation is actually used (no-op for rotation == 0).
-    SDL_RenderCopyEx(r, t, &s, &d, rotation * (180.0f / 3.14159265f), nullptr, SDL_FLIP_NONE);
+    // IRenderer documents rotation in radians; SDL expects degrees.
+    SDL_RenderCopyEx(renderer_, t, &s, &d,
+                     rotation * (180.0f / 3.14159265f),
+                     nullptr, SDL_FLIP_NONE);
 }
 
-void SDLRenderer::drawColliderRect(float x,
-                                   float y,
-                                   float left,
-                                   float top,
-                                   float right,
-                                   float bottom,
+void SDLRenderer::drawColliderRect(float x, float y,
+                                   float left, float top,
+                                   float right, float bottom,
                                    aurora::Color tint) {
-    if (!r) return;
+    if (!renderer_) return;
 
     SDL_Rect box{
-        (int)(x + left),
-        (int)(y + top),
-        (int)(right - left),
-        (int)(bottom - top)
+        static_cast<int>(x + left),
+        static_cast<int>(y + top),
+        static_cast<int>(right - left),
+        static_cast<int>(bottom - top)
     };
 
-    SDL_SetRenderDrawColor(r, tint.r, tint.g, tint.b, tint.a);
-    SDL_RenderDrawRect(r, &box);
+    SDL_SetRenderDrawColor(renderer_, tint.r, tint.g, tint.b, tint.a);
+    SDL_RenderDrawRect(renderer_, &box);
 }
 
-void SDLRenderer::drawColliderCircle(float cx,
-                                     float cy,
-                                     float radius,
+void SDLRenderer::drawColliderCircle(float cx, float cy, float radius,
                                      aurora::Color tint) {
-    if (!r) return;
+    if (!renderer_) return;
+
+    SDL_SetRenderDrawColor(renderer_, tint.r, tint.g, tint.b, tint.a);
 
     const float diameter = (radius * 2);
-
     float x = (radius - 1.00f);
     float y = 0.00f;
     float tx = 1.00f;
@@ -97,55 +112,44 @@ void SDLRenderer::drawColliderCircle(float cx,
     float error = (tx - diameter);
 
     while (x >= y) {
-        SDL_RenderDrawPoint(r, cx + x, cy - y);
-        SDL_RenderDrawPoint(r, cx + x, cy + y);
-        SDL_RenderDrawPoint(r, cx - x, cy - y);
-        SDL_RenderDrawPoint(r, cx - x, cy + y);
-        SDL_RenderDrawPoint(r, cx + y, cy - x);
-        SDL_RenderDrawPoint(r, cx + y, cy + x);
-        SDL_RenderDrawPoint(r, cx - y, cy - x);
-        SDL_RenderDrawPoint(r, cx - y, cy + x);
+        SDL_RenderDrawPoint(renderer_, static_cast<int>(cx + x), static_cast<int>(cy - y));
+        SDL_RenderDrawPoint(renderer_, static_cast<int>(cx + x), static_cast<int>(cy + y));
+        SDL_RenderDrawPoint(renderer_, static_cast<int>(cx - x), static_cast<int>(cy - y));
+        SDL_RenderDrawPoint(renderer_, static_cast<int>(cx - x), static_cast<int>(cy + y));
+        SDL_RenderDrawPoint(renderer_, static_cast<int>(cx + y), static_cast<int>(cy - x));
+        SDL_RenderDrawPoint(renderer_, static_cast<int>(cx + y), static_cast<int>(cy + x));
+        SDL_RenderDrawPoint(renderer_, static_cast<int>(cx - y), static_cast<int>(cy - x));
+        SDL_RenderDrawPoint(renderer_, static_cast<int>(cx - y), static_cast<int>(cy + x));
 
-        if (error <= 0.00f) {
-            ++y;
-            error += ty;
-            ty += 2.00f;
-        }
-
-        if (error > 0.00f) {
-            --x;
-            tx += 2.00f;
-            error += (tx - diameter);
-        }
+        if (error <= 0.00f) { ++y; error += ty; ty += 2.00f; }
+        if (error >  0.00f) { --x; tx += 2.00f; error += (tx - diameter); }
     }
 }
 
-void SDLRenderer::attachWindow(SDL_Window* window) {
-    if (r) { SDL_DestroyRenderer(r); r = nullptr; }
-    r = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
-    if (!r) std::cerr << "SDL_CreateRenderer failed: " << SDL_GetError() << '\n';
-}
-
+// -----------------------------------------------------------------------------
+// Lifecycle
+// -----------------------------------------------------------------------------
 bool SDLRenderer::init(const char* title, int width, int height) {
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         std::cerr << "SDL_Init failed: " << SDL_GetError() << '\n';
         return false;
     }
 
-    window = SDL_CreateWindow(title,
-                              SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                              width, height, SDL_WINDOW_SHOWN);
-
-    if (!window) {
+    window_ = SDL_CreateWindow(title,
+                               SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                               width, height, SDL_WINDOW_SHOWN);
+    if (!window_) {
         std::cerr << "SDL_CreateWindow failed: " << SDL_GetError() << '\n';
         SDL_Quit();
         return false;
     }
 
-    r = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
-    if (!r) {
+    renderer_ = SDL_CreateRenderer(window_, -1,
+                                   SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (!renderer_) {
         std::cerr << "SDL_CreateRenderer failed: " << SDL_GetError() << '\n';
-        SDL_DestroyWindow(window);
+        SDL_DestroyWindow(window_);
+        window_ = nullptr;
         SDL_Quit();
         return false;
     }
@@ -154,29 +158,35 @@ bool SDLRenderer::init(const char* title, int width, int height) {
 }
 
 void SDLRenderer::shutdown() {
+    // Destroy every GPU texture first, then the renderer, then the window.
     for (auto& [handle, tex] : texturePool) {
         if (tex) SDL_DestroyTexture(tex);
     }
     texturePool.clear();
+    freeHandles_.clear();
+    nextHandle_ = 1;
 
-    if (r)      { SDL_DestroyRenderer(r); r = nullptr; }
-    if (window) { SDL_DestroyWindow(window); window = nullptr; }
+    if (renderer_) { SDL_DestroyRenderer(renderer_); renderer_ = nullptr; }
+    if (window_)   { SDL_DestroyWindow(window_);     window_   = nullptr; }
     SDL_Quit();
 }
 
+// -------------------------------------------------------
+// Frame loop helpers
+// -----------------------------------------------------------------------------
 void SDLRenderer::beginFrame() {
-    // (Nothing needed yet; placeholder for future per-frame state)
+    // Placeholder for future per-frame state.
 }
 
 void SDLRenderer::clear(aurora::Color c) {
-    if (!r) return;
-    SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
-    SDL_RenderClear(r);
+    if (!renderer_) return;
+    SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
+    SDL_RenderClear(renderer_);
 }
 
 void SDLRenderer::endFrame() {
-    if (!r) return;
-    SDL_RenderPresent(r);
+    if (!renderer_) return;
+    SDL_RenderPresent(renderer_);
 }
 
 bool SDLRenderer::pumpEvents(aurora::IInput& input) {

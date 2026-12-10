@@ -25,8 +25,11 @@ int main(int argc, char* argv[]) {
 
     aurora::SDLInput input;
     aurora::Scene scene;
-    aurora::World::instance().loadScene(scene); // load an empty scene, then this scene is full using a build funtion below. 
+    aurora::World::instance().loadScene(scene); // load an empty scene 
 
+    // (TODO: this should came from a config.json/project.json file with all of the project settings and config) 
+    aurora::World::instance().setAssetsRoot(
+        "../examples/brick_breakers/assets"); 
 
     // 3) Build the level from JSON instead of the hardcoded builder.
     //    Paths are relative to the working directory of the process

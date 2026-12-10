@@ -6,6 +6,7 @@
 #include "components/colliders/box_collider.h"      // NEW
 #include "components/colliders/circle_collider.h"   // NEW
 #include "IRenderer.h"
+#include "data/resource_manager.h" 
 
 namespace aurora { 
 
@@ -13,32 +14,26 @@ namespace aurora {
 
     RenderSystem::~RenderSystem() = default;
 
-    void RenderSystem::draw(Scene& scene, IRenderer& renderer) {
-        // Visit every entity. Components decide what is drawn, not the type:
-        // an object is renderable iff it has BOTH Transform and SpriteRender.
-        scene.forEachObject([&renderer](GameObject* game_object) {
+    void RenderSystem::draw(Scene& scene, IRenderer& renderer, ResourcesManager& resources) {
+        scene.forEachObject([&renderer, &resources](GameObject* game_object) {
             if (!game_object) return;
 
             SpriteRender* sprite = game_object->getComponent<SpriteRender>();
-            if (!sprite) return;              // not renderable
+            if (!sprite) return;
 
             Transform* transform = game_object->getComponent<Transform>();
-            if (!transform) return;           // no position -> cannot draw
+            if (!transform) return;
 
             const float width = sprite->getWidth();
             const float height = sprite->getHeight();
 
-            // Convention: Transform.position is the CENTER of the entity,
-            // matching BoxCollider. Convert center -> top-left for the draw rect.
             const float drawX = transform->getX() - width * 0.5f;
             const float drawY = transform->getY() - height * 0.5f;
 
-            // loadTexture is cached by path inside the backend, so calling it
-            // every frame does NOT re-decode the image. 0 means "failed".
-            const TextureHandle tex = renderer.loadTexture(sprite->getSpritePath());
+            // Changed: the RESOURCE MANAGER resolves the texture (disk in dev mode, packed .data in release) and caches it by path. The renderer only draws the resulting handle. 0 means "failed".
+            const TextureHandle tex = resources.loadTexture(sprite->getSpritePath());
             if (tex == 0) return;
 
-            // Full sprite as source region; draw it at the computed top-left.
             const Rect src{ 0.0f, 0.0f, 0.0f, 0.0f };
             const Rect dst{ drawX, drawY, width, height };
 

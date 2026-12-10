@@ -9,8 +9,7 @@
 namespace brickBreakers {
 
     aurora::GameObject* createBrick(float x, float y) {
-        static const std::string spritePath =
-            R"(C:\Users\jerem\Documents\yndra-game-engine\examples\brick_breakers\assets\block_blue.png)";
+        static const std::string spritePath ="block_blue";
 
         auto* go = aurora::World::instance().createGameObject("brick", x, y);
         if (!go) return nullptr;
