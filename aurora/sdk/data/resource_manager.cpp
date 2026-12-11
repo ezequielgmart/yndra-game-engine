@@ -84,6 +84,53 @@ namespace aurora {
         return buffer;
     }
 
+    
+    std::vector<uint8_t> ResourcesManager::loadLevelBytes(const std::string& key) {
+        // Same shape as loadTexture(): resolve raw bytes by mode, share the
+        // decoding step (here: the parse) downstream. No cache: a level is
+        // loaded once and built into the Scene, so caching bytes adds no value.
+
+        if (World::instance().getDevMode()) {
+            // DEV: logical key -> disk path by convention.
+            return readFileToBuffer(devLevelPathFor(key));
+        }
+
+        /****************************************** 
+            RELEASE: the SAME key is the pack index key.
+            TODO(pack): return pack_.extract(key);
+            TODO(cook): like Unity, the SHIPPED level should eventually be a
+            BINARY form produced by a build/cook step from levels/<key>.json.
+            That conversion runs OUTSIDE the runtime. The runtime only ever deserializes bytes (see SceneManager::deserializeLevel). Authoring stays JSON/YAML. For now, release ships JSON text inside the pack.
+        
+        ********************************************/
+
+        return {};
+
+    }
+
+    std::string ResourcesManager::devLevelPathFor(const std::string& key) {
+        /*
+        
+            Single source of truth for the dev on-disk level layout:
+                <levelsRoot>/<key>[.json]
+            The root is configurable via World::setLevelsRoot(), so the engine
+            never hard-codes the game's folder nor depends on the CWD.
+        
+        */
+
+        std::string path = World::instance().getLevelsRoot();
+        if (!path.empty() && path.back() != '/') path += '/';
+        path += key;
+
+        // Append .json only if the key does not already carry the extension.
+        const bool hasExt =
+            (key.size() >= 5 && key.compare(key.size() - 5, 5, ".json") == 0);
+        if (!hasExt) path += ".json";
+
+        return path;
+    }
+
+
     void ResourcesManager::clear() {
         for (const auto& [path, handle] : textureCache_) {
             renderer_.destroyTexture(handle);

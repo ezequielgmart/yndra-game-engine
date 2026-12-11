@@ -21,6 +21,17 @@ namespace aurora {
         void run(Scene& scene);   // blocks until the user quits
 
 
+        /*
+
+            NEW: exposes the owned manager so game code can load levels/assets
+            by logical key (e.g. SceneManager::loadScene("level_1", rt.resources())).
+            Pointer (not reference) so callers can null-check when no renderer
+            was supplied; resources_ is null in that case.
+        
+        */
+
+        ResourcesManager* resources() const { return resources_.get(); }
+
     private:
         IRenderer* renderer_;
         IInput*    input_;

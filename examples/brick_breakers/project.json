@@ -1,0 +1,10 @@
+{
+    "project_name":"brick breakers", 
+    "game_scene_boot": "level_1",
+    "scenes":[
+        {
+            "scene_name": "level_1"
+
+        }
+    ]
+}

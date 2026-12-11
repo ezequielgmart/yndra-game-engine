@@ -31,26 +31,28 @@ int main(int argc, char* argv[]) {
     aurora::World::instance().setAssetsRoot(
         "../examples/brick_breakers/assets"); 
 
+    aurora::World::instance().setLevelsRoot(
+        "../examples/brick_breakers/levels");
+
     // 3) Build the level from JSON instead of the hardcoded builder.
     //    Paths are relative to the working directory of the process
     //    (build/ when launched via build.py). Keep the absolute path here until
     //    an asset-root resolution step exists.
     
-    // TODO: work in a project config file with all project data including all the levels available and which one should be the first level available. 
-    const std::string level_json_file =
-        R"(C:\Users\jerem\Documents\yndra-game-engine\examples\brick_breakers\levels\level_1.json)";
-
-    aurora::SceneManager::loadScene(level_json_file);
-
-
-    scene.setInput(&input);        // <--  inject BEFORE creating objects
-
-    // brick_breakers::buildLevel1(scene);         // <-- now every GameObject gets the input
-
-    // SceneManager:loadScene
 
     aurora::Runtime runtime{/* IRenderer* */ &renderer, /* IInput* */ &input};
+    
+    scene.setInput(&input);        // <--  inject BEFORE creating objects
 
+    if (runtime.resources()) {
+        aurora::SceneManager::loadScene("level_1");
+    } else {
+        // No renderer -> no ResourcesManager -> can't resolve level bytes.
+        std::fprintf(stderr, "[main] No ResourcesManager; level not loaded.\n");
+    }
+
+
+    // brick_breakers::buildLevel1(scene);         // <-- now every GameObject gets the input
     runtime.run(scene);
 
     renderer.shutdown();

@@ -5,6 +5,7 @@ namespace aurora {
 
     class Scene;        // forward declaration (ref only)
     class GameObject;   // forward declaration — needed for the GameObject* return type
+    class ResourcesManager; // forward decl
 
     class World {
     public:
@@ -26,6 +27,8 @@ namespace aurora {
         void setDevMode(bool value); 
         void setDisplay(int width, int height); 
         void setAssetsRoot(const std::string& root); 
+        void setLevelsRoot(const std::string& root);  
+        void setResourcesManager(ResourcesManager* resources);     
         void clearDebugConsole(); 
         
         // getters       
@@ -34,6 +37,8 @@ namespace aurora {
         bool getDevMode() const;
         std::vector<int> getDisplay() const;
         const std::string& getAssetsRoot() const;  
+        const std::string& getLevelsRoot() const; 
+        ResourcesManager* getResourcesManager() const;    
 
 
 
@@ -46,6 +51,9 @@ namespace aurora {
         bool dev_mode = true; // TODO: change the resourcesManager the source of data if false it release 
         std::vector<int> display = {0, 0};
         std::string assets_root = "assets"; 
+        std::string levels_root = "levels"; 
+        ResourcesManager* _resources = nullptr;
+
     };
 
 } // namespace aurora

@@ -16,9 +16,15 @@ namespace aurora {
         if (renderer_) {
             resources_ = std::make_unique<ResourcesManager>(*renderer_);
         }
+
+        
+        World::instance().setResourcesManager(resources_.get());
     }
     
     Runtime::~Runtime() {
+        
+        World::instance().setResourcesManager(nullptr);
+        
         // Free GPU textures while the renderer is still alive, then release
         // the manager. This keeps the destruction order safe.
         if (resources_) {

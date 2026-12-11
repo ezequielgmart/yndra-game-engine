@@ -6,6 +6,7 @@ namespace aurora {
 
 class Scene;   // Forward declaration: we only take a reference.
 
+
 /*
  * SceneManager
  * ------------
@@ -35,7 +36,7 @@ public:
     // PRECONDITION: World::instance().loadScene(scene) was called first, and
     // Scene::setInput() was already set, because the Scene injects the input
     // pointer into every GameObject AT CREATION TIME.
-    static bool loadScene(const std::string& json_path);
+    static bool loadScene(const std::string& key);
 };
 
 } // namespace aurora

@@ -180,37 +180,87 @@ bool buildEntity(Scene& scene, const nlohmann::json& entity, std::size_t index) 
 
 } // namespace
 
-bool SceneManager::loadScene(const std::string& json_path) {
+/***********************************************************
+
+Turns the level's raw bytes into a parsed tree. TODAY the level format IS
+JSON, so this is a SINGLE in-memory parse: the bytes are already in RAM, we
+never touch a path here. This is the ONE place that knows the wire format,
+which is what makes the future binary/pack swap a localized change.
+
+TODO(pack/cook): when the release .data ships a BINARY level (Unity-style
+  cook step), replace the body of this function with a binary deserializer.
+  The rest of loadScene() stays unchanged because it only consumes a tree.
+
+*************************************************************/
+
+nlohmann::json deserializeLevel(const std::vector<uint8_t>& bytes,
+                                const std::string& key) {
+    try {
+        // nlohmann can parse straight from a byte range; the "label" argument is
+        // only used in error messages (stands in for the old file path).
+        return nlohmann::json::parse(bytes.begin(), bytes.end(),
+                                     /*cb=*/nullptr,
+                                     /*allow_exceptions=*/true,
+                                     /*ignore_comments=*/false);
+    } catch (const nlohmann::json::exception& e) {
+        // Normalize to the engine's JSON exception so callers see a familiar type.
+        throw JsonFileException(key, e.what());
+    }
+}
+
+
+bool SceneManager::loadScene(const std::string& key) {
     // ---- 1) The target Scene comes from the World singleton ----------------
     Scene* scene = World::instance().getLoadedScene();
     if (!scene) {
         std::fprintf(stderr,
                      "[SceneManager] loadScene('%s') failed: no Scene loaded in "
                      "World. Call World::instance().loadScene(scene) first.\n",
-                     json_path.c_str());
+                     key.c_str());
         return false;
     }
 
-    // ---- 2) Parse the level file (engine loader: throws, we convert) ------
+    
+    // The ResourcesManager also comes from World (registered by Runtime)
+    ResourcesManager* resources = World::instance().getResourcesManager();
+    if (!resources) {
+        std::fprintf(stderr,
+                     "[SceneManager] loadScene('%s') failed: no ResourcesManager "
+                     "registered in World. Construct the Runtime BEFORE loading "
+                     "a level.\n", key.c_str());
+        return false;
+    }
+
+    // ---- 3) Resolve the LOGICAL key to RAW BYTES (mode-aware) --------------
+    std::vector<uint8_t> bytes = resources->loadLevelBytes(key);
+    if (bytes.empty()) {
+        std::fprintf(stderr,
+                     "[SceneManager] loadScene('%s') failed: could not resolve "
+                     "level bytes (dev: check levels_root + key; release: no "
+                     "pack yet).\n", key.c_str());
+        return false;
+    }
+
+    // ---- 4) Deserialize the bytes ONCE (JSON today; binary later) ----------
     nlohmann::json level;
     try {
-        level = JsonFileLoader::load(json_path);
+        level = deserializeLevel(bytes, key);
     } catch (const JsonFileException& e) {
         std::fprintf(stderr, "[SceneManager] %s\n", e.what());
         return false;
     }
 
-    // ---- 3) Locate the entities list --------------------------------------
-    // Contract: { "name": "...", "game_objects": { "entities": [ ... ] } }
+    // ---- 5) Locate the entities list --------------------------------------
+    // Contract: { "name": "...", "game_objects": [ ... ] }
     if (!level.contains("game_objects") || !level["game_objects"].is_array()) {
         std::fprintf(stderr,
                      "[SceneManager] '%s' is not a valid level: expected a "
-                     "top-level 'game objects' array.\n", json_path.c_str());
+                     "top-level 'game_objects' array.\n", key.c_str());
         return false;
     }
     const nlohmann::json& entities = level["game_objects"];
 
-    // ---- 4) Build entity by entity ----------------------------------------
+    // ---- 6) Build entity by entity ----------------------------------------
     // A failed entity is skipped and reported; loading continues so one typo
     // does not blank out the whole level (useful while iterating on level data).
     std::size_t loaded = 0;
@@ -218,9 +268,8 @@ bool SceneManager::loadScene(const std::string& json_path) {
         if (buildEntity(*scene, entities[i], i)) ++loaded;
     }
 
-    std::printf("[SceneManager] Loaded %zu/%zu entities from '%s'.\n",
-                loaded, entities.size(), json_path.c_str());
+    // std::printf("[SceneManager] Loaded %zu/%zu entities from level '%s'.\n",
+    //             loaded, entities.size(), key.c_str());
     return true;
 }
-
 } // namespace aurora

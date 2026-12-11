@@ -1,5 +1,5 @@
 #include "world.h"
-#include "scene/scene.h"  
+#include "scene/scene.h" 
 #include <vector> 
 #include <iostream>
 
@@ -13,8 +13,6 @@ namespace aurora {
     Scene* World::getLoadedScene() const {
         return _scene;
     }
-
-   
     
     bool World::getDebugModeOn() const { return debug_mode_on;  }
     bool World::getDevMode() const { return dev_mode;  }
@@ -32,6 +30,14 @@ namespace aurora {
     void World::setAssetsRoot(const std::string& root) { assets_root = root; }
     const std::string& World::getAssetsRoot() const { return assets_root; }
     
+    void World::setLevelsRoot(const std::string& root) { levels_root = root; }
+    
+    const std::string& World::getLevelsRoot() const { return levels_root; }
+
+    
+    void World::setResourcesManager(ResourcesManager* resources) { _resources = resources; }
+    ResourcesManager* World::getResourcesManager() const { return _resources; }
+
     void World::clearDebugConsole(){
 
         // ANSI: ESC[2J = erase whole screen, ESC[1;1H = move cursor to home.

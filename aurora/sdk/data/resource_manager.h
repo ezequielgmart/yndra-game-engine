@@ -21,8 +21,18 @@ namespace aurora {
         // Returns a cached handle for the path, or 0 on failure.
         TextureHandle loadTexture(const std::string& path);
 
-        // Frees every cached texture (call during shutdown, BEFORE the
-        // renderer is destroyed).
+        /******************************* 
+            mode-aware RAW BYTES of a level by logical key (e.g. "level_1").
+            DEV  -> contents of <levelsRoot>/<key>.json
+            REL  -> pack_.extract(key)  (TODO(pack) / TODO(cook) below)
+            Returns an EMPTY vector on failure (caller reports the error).
+            NOTE: this returns bytes, NOT a parsed tree. Turning bytes into a
+            level is SceneManager's job (SceneManager::deserializeLevel).
+        */
+       
+        std::vector<uint8_t> loadLevelBytes(const std::string& key);
+
+        //  Frees every cached texture (call during shutdown, BEFORE the renderer is destroyed).
         void clear();
 
     private:
@@ -32,6 +42,9 @@ namespace aurora {
         // This is the ONLY place the engine assumes an on-disk layout.
         static std::string devPathFor(const std::string& key);
         
+        // DEV convention for levels: <levelsRoot>/<key>[.json].
+        static std::string devLevelPathFor(const std::string& key);
+
         // Reads an entire file into memory (DEV mode path). Produces the same
         // std::vector<uint8_t> that pack.extract() will produce in release,
         // so the decode/upload step is shared by both modes.
