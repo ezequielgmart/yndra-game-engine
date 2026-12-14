@@ -34,14 +34,17 @@ namespace aurora {
 
     void GameObject::fixedUpdate(float fixedDt) {
         for (auto& entry : components) {
+           
+            if (!entry.second->isEnabled()) continue;
             entry.second->onFixedUpdate(fixedDt);  // virtual dispatch -> physics
         }
     }
 
     void GameObject::update(float dt) {
-        // Virtual dispatch: GameObject does NOT need to know concrete component
-        // types (no instanceof/dynamic_cast). Each component runs its own logic.
+       
         for (auto& entry : components) {
+            // Disabled components are skipped entirely (no onUpdate).
+            if (!entry.second->isEnabled()) continue;
             entry.second->onUpdate(dt);
         }
     }
@@ -69,7 +72,18 @@ namespace aurora {
         // Lifecycle: fully constructed and owned now -> onInit() once.
         raw->onInit();
 
+        raw->onEnable();
+
         return raw;
+    }
+
+    void GameObject::notifyDestroy() {
+        // Walk every component and run its destroy hook exactly once.
+        for (auto& entry : components) {
+            if (entry.second) {
+                entry.second->onDestroy();
+            }
+        }
     }
 
 }

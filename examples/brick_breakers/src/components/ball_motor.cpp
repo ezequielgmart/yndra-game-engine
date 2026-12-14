@@ -17,7 +17,6 @@
 
 // custom components 
 #include "src/components/paddle_collider.h"       
-#include "src/events/game_events.h"
 #include "ball_motor.h"
 
 // internal libs
@@ -95,16 +94,20 @@ namespace {
 
         if(!getIsOutOfBouds()){
 
-            if(ball_t->getY() > display[1]){
-                
-                setIsOutOfBouds(true);
+            if (ball_t->getY() > display[1]) {
+                    setIsOutOfBouds(true);
 
-                auto& bus = aurora::EventBus::instance();
+                    auto& bus = aurora::EventBus::instance();
 
-                bus.publish(brick_breakers::BallLostEvent{ /*remainingLives=*/ });
-
-
-            }
+                    
+                    // requires an integer "remainingLives". LifesSystem owns the actual
+                    // count; this publishes 0 as a placeholder so the event validates.
+                    // (If the design later wants BallMotor to omit the field, adjust the
+                    // registry schema instead.)
+                    aurora::EventBus::EventPayload payload;
+                    payload["remainingLives"] = 0;
+                    bus.publish("BallLostEvent", payload);
+                }
         }
       
         shootBall(dt, in); 

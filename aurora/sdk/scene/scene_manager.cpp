@@ -1,11 +1,11 @@
 #include "scene_manager.h"
 
-#include "scene/scene.h"                              // createGameObject / find
-#include "world/world.h"                              // World::instance()
-#include "utils/json_handler.h"                       // JsonFileLoader + JsonFileException
-#include "components/component_base.h"                // Component (full type)
-#include "components/registry/component_registry.h"   // ComponentRegistry
-#include "game_objects/game_object.h"                 // GameObject::addComponent(name), getComponent<T>
+#include "scene/scene.h"                              
+#include "world/world.h"                              
+#include "utils/json_handler.h"                       
+#include "components/component_base.h"                
+#include "components/registry/component_registry.h"  
+#include "game_objects/game_object.h"                 
 
 // Concrete component types whose `data` block needs field-by-field mapping.
 #include "components/transform/transform.h"
@@ -15,6 +15,7 @@
 #include "components/colliders/box_collider.h"
 #include "components/colliders/circle_collider.h"
 #include "components/body2d/body2d.h"
+#include "components/scripting/script_behaviour.h"
 
 #include "data/resource_manager.h" 
 
@@ -44,12 +45,30 @@ Adding a new JSON-drivable component = adding ONE branch here.
 *******************************************************************************/
 void applyComponentData(Component& component, const nlohmann::json& data,
                         const std::string& entity_id) {
-    // Defensive: a component without `data` is valid (pure marker components
-    // such as PaddleController or BallMotor need no configuration).
-    if (!data.is_object()) return;
 
     const std::string& owner_name = entity_id;   
     (void)owner_name;
+
+     // --- Py scripting
+    if (auto* sb = dynamic_cast<ScriptBehaviour*>(&component)) {
+        // `data` carries the script name. Accept both a bare string
+        // ({"type":"python","data":"ball_motor"}) and an object with an explicit
+        // field ({"type":"python","data":{"script":"ball_motor"}}).
+        if (data.is_string()) {
+            sb->loadScript(data.get<std::string>());
+        } else if (data.is_object() && data.contains("script") && data["script"].is_string()) {
+            sb->loadScript(data["script"].get<std::string>());
+        } else {
+            std::fprintf(stderr,
+                "[scene_manager] 'python' component needs a script name in `data` (string or {script: ...})\n");
+        }
+        return;
+    }
+
+    // Defensive: a component without `data` is valid (pure marker components
+    // such as PaddleController need no configuration). NOTE: this guard must
+    // stay AFTER the ScriptBehaviour branch above.
+    if (!data.is_object()) return;
 
     // ------ Layer ---------------------------------------------------------------
 
@@ -59,6 +78,8 @@ void applyComponentData(Component& component, const nlohmann::json& data,
         }
     }
 
+
+   
     // ---- Transform ---------------------------------------------------------
     if (auto* t = dynamic_cast<Transform*>(&component)) {
         // NOTE: createGameObject() seeds x/y at 0 here; the JSON is authoritative.

@@ -21,4 +21,5 @@ public:
 
     // Detects ball-vs-brick and publishes brick_breakers::BrickHitEvent.
     void onCollisionEnter(aurora::Component& other) override;
+    
 };

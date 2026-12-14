@@ -117,6 +117,7 @@ public:
           storage means that, if onInit() looks up sibling components via getComponent<>, they are already present in the map.
         */
         raw->onInit();
+        raw->onEnable();
 
         // 5) Hand the pointer back so the caller can read/write the component.
         return raw;
@@ -173,7 +174,7 @@ public:
     void dontDestroyOnLoad()  { perpetual_ = true;  }
     bool isDestroyRequested() const { return destroy_requested_; }
     bool isPerpetual() const { return perpetual_;}
-
+    void notifyDestroy();
 
         /*
      findComponent<T>()

@@ -1,0 +1,18 @@
+{
+    "project_name":"brick breakers", 
+    "game_scene_boot": "level_1",
+    "scenes":[
+        {
+            "scene_name": "level_1"
+
+        }
+    ],
+    
+  "game_events": {
+    "BallLostEvent":  { "payload": { "remainingLives": "int" } },
+    "BrickHitEvent":  { "payload": { "brick": "gameobject" } },
+    "PlayerDiedEvent":{ "payload": {} },
+    "GameOver":       { "payload": {} }
+  }
+
+}

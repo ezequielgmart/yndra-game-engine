@@ -57,6 +57,9 @@ namespace aurora {
     void World::setResourcesManager(ResourcesManager* resources) { _resources = resources; }
     ResourcesManager* World::getResourcesManager() const { return _resources; }
 
+    void World::setProjectConfigRoot(const std::string& root) { project_config_root = root; }
+    const std::string& World::getProjectConfigRoot() const { return project_config_root; }
+
     void World::clearDebugConsole() {
         std::cout << "\033[2J\033[1;1H" << std::flush;
     }

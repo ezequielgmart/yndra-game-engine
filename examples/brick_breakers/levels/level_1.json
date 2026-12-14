@@ -92,7 +92,8 @@
           "type": "Body2D",
           "data": { "is_kinematic": true, "velocity_x": 0.0, "velocity_y": 0.0 }
         },
-        { "type": "BallMotor" }
+        
+        { "type": "python", "data": "ball_motor" }
       ]
     }
   ]

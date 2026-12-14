@@ -32,6 +32,9 @@ int main(int argc, char* argv[]) {
 
     aurora::World::instance().setLevelsRoot(
         "../examples/brick_breakers/levels");
+        
+    aurora::World::instance().setProjectConfigRoot(
+        "../examples/brick_breakers/config");
 
     // 3) Build the level from JSON instead of the hardcoded builder.
     //    Paths are relative to the working directory of the process

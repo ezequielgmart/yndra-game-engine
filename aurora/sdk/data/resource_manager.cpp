@@ -1,7 +1,8 @@
 #include "resource_manager.h"
 #include "systems/render/IRenderer.h"
 #include "world/world.h"
-
+#include "world/event_registry.h" 
+#include <nlohmann/json.hpp>
 #include <cstdio>
 #include <vector>
 
@@ -108,6 +109,77 @@ namespace aurora {
 
     }
 
+
+    bool ResourcesManager::loadEventRegistry() {
+        // 1) Clean slate: a failed load must never leave stale schemas behind.
+        EventRegistry& registry = EventRegistry::instance();
+        registry.clear();
+
+        // 2) Resolve the raw bytes with the same mode-aware helper as everything else.
+        const std::vector<uint8_t> bytes = loadProjectBytes();
+        if (bytes.empty()) {
+            std::fprintf(stderr,
+                         "[ResourcesManager] project.json not found or empty (%s).\n",
+                         devProjectPathFor().c_str());
+            return false;
+        }
+
+        // 3) Parse. Malformed JSON is reported, not thrown: a broken project file must not crash the runtime at startup.
+        nlohmann::json project;
+        try {
+            project = nlohmann::json::parse(bytes.begin(), bytes.end());
+        } catch (const nlohmann::json::exception& e) {
+            std::fprintf(stderr,
+                         "[ResourcesManager] Failed to parse project.json: %s\n",
+                         e.what());
+            return false;
+        }
+
+        // 4) "game_events" is optional: a project with no events is valid.
+        if (!project.contains("game_events")) return true;
+        if (!project["game_events"].is_object()) {
+            std::fprintf(stderr,
+                         "[ResourcesManager] \"game_events\" must be a JSON object.\n");
+            return false;
+        }
+
+        // 5) Flatten each event's "payload" object into FieldTypes
+        //    (field name -> type string). addEvent() validates the type names.
+        for (const auto& [eventName, definition] : project["game_events"].items()) {
+            EventRegistry::FieldTypes fields;
+
+            if (definition.is_object() && definition.contains("payload") &&
+                definition["payload"].is_object()) {
+                for (const auto& [fieldName, typeValue] : definition["payload"].items()) {
+                    // Non-string type values are coerced to "unknown" so
+                    // addEvent() rejects them with a consistent message.
+                    fields[fieldName] = typeValue.is_string()
+                        ? typeValue.get<std::string>()
+                        : std::string("unknown");
+                }
+            }
+
+            if (!registry.addEvent(eventName, fields)) {
+                std::fprintf(stderr,
+                             "[ResourcesManager] Rejected event '%s' (invalid schema).\n",
+                             eventName.c_str());
+            }
+        }
+
+        return true;
+    }
+
+    std::vector<uint8_t> ResourcesManager::loadProjectBytes() {
+        // Same shape as loadLevelBytes(): resolve raw bytes by mode; the parse
+        // happens downstream. No cache: the project file is read once at startup.
+        if (World::instance().getDevMode()) {
+            return readFileToBuffer(devProjectPathFor());
+        }
+
+        // RELEASE: TODO(pack) return pack_.extract("project");
+        return {};
+    }
+
     std::string ResourcesManager::devLevelPathFor(const std::string& key) {
         /*
         
@@ -130,6 +202,17 @@ namespace aurora {
         return path;
     }
 
+    
+
+    std::string ResourcesManager::devProjectPathFor() {
+        // Single source of truth for the dev on-disk project layout:
+        //   <projectConfigRoot>/project.json
+        // The root is configured via World::setProjectConfigRoot() (see main.cpp),
+        // so the engine never hard-codes the game folder nor depends on the CWD.
+        std::string root = World::instance().getProjectConfigRoot();
+        if (!root.empty() && root.back() != '/') root += '/';
+        return root + "project.json";
+    }
 
     void ResourcesManager::clear() {
         for (const auto& [path, handle] : textureCache_) {

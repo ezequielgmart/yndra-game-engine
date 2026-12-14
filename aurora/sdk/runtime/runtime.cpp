@@ -1,7 +1,11 @@
 #include "runtime.h"
+
 #include "world/world.h"
+#include "world/event_registry.h" 
+
 #include "scene/scene.h"
 #include "scene/scene_manager.h"
+
 #include "data/resource_manager.h"
 
 #include "systems/render/IRenderer.h"
@@ -11,6 +15,9 @@
 #include "systems/input/SDLInput.h"
 #include "systems/physics/basic_physics.h" 
 
+#include "scripting/python_engine.h"
+
+#include <cstdio>  
 
 
 
@@ -30,7 +37,9 @@ namespace aurora {
     }
     
     Runtime::~Runtime() {
-        
+
+        PythonEngine::instance().shutdown();
+
         World::instance().setResourcesManager(nullptr);
         
         // Free GPU textures while the renderer is still alive, then release
@@ -45,6 +54,23 @@ namespace aurora {
     void Runtime::run() {
 
         if (!renderer_ || !resources_) return;
+
+        if (!resources_->loadEventRegistry()) {
+            std::fprintf(stderr, "[runtime] Event registry could not be loaded.\n");
+        }
+
+        // Start Python BEFORE any scene is built: the first loadScene() creates
+        // entities and those may carry ScriptBehaviour components that import
+        // their module immediately.
+        // The scripts live under <assetsRoot>/scripts (no separate World variable).
+        {
+            const std::string scriptsDir = World::instance().getAssetsRoot() + "/scripts";
+            if (!PythonEngine::instance().init(scriptsDir)) {
+                std::fprintf(stderr,
+                    "[runtime] Python could not start; scripts will be unavailable.\n");
+                // Not fatal: the game still runs, ScriptBehaviours simply stay inert.
+            }
+        }
 
         /* --------------------------------------
          Load the level FIRST. This is what actually sets the scene 

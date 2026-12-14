@@ -23,7 +23,7 @@ namespace aurora {
             
             ~Body2D() override = default;
 
-            void setVelocity(float veloX, float veloY); 
+            void setVelocity(float veloX, float veloY);
             void setVelocityX(float veloX);
             void setVelocityY(float veloY);
            

@@ -1,12 +1,10 @@
 #include "component_registry.h"
 
-#include "components/component_base.h"   // FULL definition of Component.
-                                          // Required because create() returns a
-                                          // std::unique_ptr<Component>: destroying
-                                          // or returning one needs the complete type.
-                                          
-#include <cstdio>   // std::fprintf, std::stderr
-#include <utility>  // std::move
+#include "components/component_base.h"   
+
+#include <cstdio>   
+#include <typeindex>  
+#include <utility>  
 
 namespace aurora {
 
@@ -25,7 +23,9 @@ ComponentRegistry& ComponentRegistry::instance() {
     return registry;
 }
 
-void ComponentRegistry::registerFactory(const std::string& name, Factory factory) {
+void ComponentRegistry::registerFactory(const std::string& name,
+                                        const std::type_info& type,
+                                        Factory factory) {
     // Keep the first registration and warn on duplicates. Two .cpp files
     // registering the same name is almost always a copy/paste mistake, so we
     // surface it instead of letting the last one win silently.
@@ -35,7 +35,12 @@ void ComponentRegistry::registerFactory(const std::string& name, Factory factory
                      "[ComponentRegistry] Duplicate component name '%s' ignored "
                      "(first registration kept).\n",
                      name.c_str());
+        return;   // do not overwrite the reverse index for the first owner
     }
+
+    // Reverse index: the registration macro is the single source of truth for
+    // a component's name, so store type -> name once here.
+    namesByType_[std::type_index(type)] = name;
 }
 
 std::unique_ptr<Component> ComponentRegistry::create(const std::string& name,
@@ -49,6 +54,14 @@ std::unique_ptr<Component> ComponentRegistry::create(const std::string& name,
 
 bool ComponentRegistry::has(const std::string& name) const {
     return factories_.find(name) != factories_.end();
+}
+
+const std::string* ComponentRegistry::getTypeName(const std::type_info& type) const {
+    // Look up the concrete type in the reverse index. Returns nullptr when the
+    // type was never registered (e.g. a component class that is only ever
+    // created through addComponent<T>() and never through the macro).
+    auto it = namesByType_.find(std::type_index(type));
+    return (it == namesByType_.end()) ? nullptr : &it->second;
 }
 
 } // namespace aurora

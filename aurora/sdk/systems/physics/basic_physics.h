@@ -1,10 +1,22 @@
 #pragma once 
 
 #include <vector> 
+#include <set>
+#include <utility>
+
+#include "components/transform/transform.h"
+#include "components/body2d/body2d.h"
+#include "components/colliders/collider.h"
 
 namespace aurora { 
 
     class Scene; 
+
+    struct Body {
+        Transform* transform = nullptr;   // source of truth for position
+        Collider*  collider  = nullptr;   // geometry + overlap test
+        Body2D*    body      = nullptr;   // null => STATIC (no velocity)
+    };
 
     /*
         PhysicsSystem
@@ -46,6 +58,24 @@ namespace aurora {
                 Scene::fixedUpdate; this only detects + resolves contacts.
             */
             void step(const std::vector<Scene*>& scenes);
+
+            /*
+                Active trigger pairs from the previous fixed step, keyed by the two
+                GameObject ids as (min,max) so ordering does not matter. Used to
+                distinguish onTriggerEnter (pair not seen last step) from
+                onTriggerExit (pair seen last step, gone now).
+            */
+            std::set<std::pair<int,int>> active_trigger_pairs_;
+
+        private:
+        
+            void resolvePair(Body& a, Body& b, std::set<std::pair<int,int>>& current);
+
+            void handleTriggerPair(Collider& a, Collider& b, std::set<std::pair<int,int>>& current);
+
+            void resolveTriggerExits(const std::vector<std::pair<int, Collider*>>& idToCollider, std::set<std::pair<int,int>>&& current);
+
+
     };
 
 }

@@ -42,9 +42,8 @@ class IInput;   //  forward declaration; we only store/forward a pointer.
             // Finds a GameObject by id. Returns nullptr if not found.
             GameObject* findById(int id) const;
 
-            GameObject* findByName(std::string id) const;
+            GameObject* findByName(const std::string& name) const;
 
-            // Returns the number of live objects (useful for tests/debug).
             std::size_t getObjectCount() const;
             
             

@@ -22,6 +22,7 @@ class LifesSystem : public aurora::CustomBehaviour {
         /* getters/setters */
         void setLifesRemaining(int value); 
         int getLifesRemaining() const;  
+        
 
     private:
 

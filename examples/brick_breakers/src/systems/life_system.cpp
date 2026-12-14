@@ -38,15 +38,17 @@ BallMotor* LifesSystem::resolveBallMotor() {
 
 void LifesSystem::onInit() {
     auto& bus = aurora::EventBus::instance();
-       ball_lost_token_ = bus.subscribe<brick_breakers::BallLostEvent>(
-        [this](const brick_breakers::BallLostEvent& /*e*/) {
+ 
+        ball_lost_token_ = bus.subscribe( "BallLostEvent", [this](const aurora::EventBus::EventPayload& /*e*/) {
             int remainingLifes = getLifesRemaining();
 
             if (remainingLifes <= 0) {
                 // Announce the game-over. LifesSystem knows NOTHING about levels;
                 // the GameManager listens and decides what to load next.
-                // Publishing is safe: the GameManager only sets an internal flag.
-                aurora::EventBus::instance().publish(brick_breakers::PlayerDiedEvent{});
+                // Empty payload -> JSON object (matches schema `{}`).
+                aurora::EventBus::instance().publish(
+                    "PlayerDiedEvent",
+                    aurora::EventBus::EventPayload::object());
                 return;
             }
 
@@ -61,22 +63,22 @@ void LifesSystem::onInit() {
 }
 
 
-// RAII cleanup: remove the handler so `this` can be destroyed safely.
-// unsubscribe<T>() also erases the token from the bus's tokenTypes_ map.
 LifesSystem::~LifesSystem() {
     if (subscribed_to_ball_lost_) {
-        aurora::EventBus::instance().unsubscribe<brick_breakers::BallLostEvent>(ball_lost_token_);
+        aurora::EventBus::instance().unsubscribe("BallLostEvent", ball_lost_token_);
         subscribed_to_ball_lost_ = false;
     }
 }
 
+
 // Mark the parameters as intentionally unused so -Wextra stays silent.
-void LifesSystem::onUpdate(float /*dt*/) { 
+void LifesSystem::onUpdate(float /*dt*/) {
     if (getLifesRemaining() <= 0) {
-        aurora::EventBus::instance().publish(brick_breakers::PlayerDiedEvent{});
+        aurora::EventBus::instance().publish(
+            "PlayerDiedEvent",
+            aurora::EventBus::EventPayload::object());
         return;
     }
-
 }
 
 void LifesSystem::onCollisionEnter(aurora::Component& /*other*/) { }

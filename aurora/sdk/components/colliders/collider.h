@@ -45,6 +45,11 @@ public:
     void   setLayer(Layer layer) { layer_ = layer; }
     Layer  getLayer() const      { return layer_; }
 
+    void   setIsTrigger(bool value) { is_trigger_ = value; }
+    bool   isTrigger() const        { return is_trigger_; }
+
+
+
 protected:
     // Cached, non-owning pointer to the owner's Transform (single source of truth
     // for position). Never null under the Scene contract, but callers should not
@@ -52,7 +57,9 @@ protected:
     Transform* transform_ { nullptr };    
     
     // Collision category of this collider. Default keeps everything colliding.
-    Layer layer_ { Layer::Default }; 
+    Layer layer_ { Layer::Default };  
+
+    bool  is_trigger_ { false }; 
 };
 
 } // namespace aurora

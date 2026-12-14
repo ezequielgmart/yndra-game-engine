@@ -31,6 +31,7 @@ public:
     float getRadius() const { return radius_; }
     void setRadius(float radius) { radius_ = radius; }
 
+    
 private:
     float radius_ { 0.0f };
 };

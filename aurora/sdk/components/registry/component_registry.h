@@ -4,6 +4,8 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <typeindex>  
+#include <typeinfo> 
 #include <vector> 
 
 namespace aurora {
@@ -45,10 +47,12 @@ public:
     // Registers `factory` under `name`. If `name` is already taken, the
     // existing factory is kept and a warning is printed once (safer than a
     // silent override that could hide duplicate names across files).
-    void registerFactory(const std::string& name, Factory factory);
+    void registerFactory(const std::string& name,
+                         const std::type_info& type,
+                         Factory factory);
 
 
-std::vector<std::string> getRegisteredNames() const;
+    std::vector<std::string> getRegisteredNames() const;
     // Creates the component registered under `name`, or nullptr if absent.
     // Caller owns the returned unique_ptr (typically moved into a GameObject).
     std::unique_ptr<Component> create(const std::string& name, GameObject* owner) const;
@@ -60,10 +64,13 @@ std::vector<std::string> getRegisteredNames() const;
     ComponentRegistry(const ComponentRegistry&) = delete;
     ComponentRegistry& operator=(const ComponentRegistry&) = delete;
 
+    const std::string* getTypeName(const std::type_info& type) const;
+
 private:
     ComponentRegistry() = default;
 
     std::unordered_map<std::string, Factory> factories_;
+        std::unordered_map<std::type_index, std::string> namesByType_;
 };
 
 } // namespace aurora
@@ -95,6 +102,7 @@ private:
         const bool aurora_reg_##counter = []() {                                   \
             ::aurora::ComponentRegistry::instance().registerFactory(               \
                 (name),                                                            \
+                typeid(type),                                                      \
                 [](::aurora::GameObject* owner)                                    \
                     -> std::unique_ptr<::aurora::Component> {                      \
                     return std::make_unique<type>(owner);                          \

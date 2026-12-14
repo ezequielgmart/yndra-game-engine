@@ -10,6 +10,7 @@ class Transform : public Component {
     public:
         explicit Transform(GameObject* owner);
 
+        // ---- FROZEN API (Python bridge relies on these exact signatures) ----
         void setPosition(float x, float y);
         void setX(float x);
         void setY(float y);
@@ -20,6 +21,11 @@ class Transform : public Component {
         float getY() const { return y; }
         float getRotation() const { return rotation; }
         float getScale() const { return scale; }
+                
+        // Paired getter for setPosition(). Returns (x, y) by value.
+        std::pair<float,float> getPosition() const;
+        
+
 
     private:
         float x{0.0f};
