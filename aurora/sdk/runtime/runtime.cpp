@@ -1,15 +1,18 @@
 #include "runtime.h"
+#include "world/world.h"
+#include "scene/scene.h"
+#include "scene/scene_manager.h"
+#include "data/resource_manager.h"
+
 #include "systems/render/IRenderer.h"
 #include "systems/input/IInput.h"
-#include "scene/scene.h"
-
 #include "systems/render/render.h"
 #include "systems/render/SDLRenderer.h"
 #include "systems/input/SDLInput.h"
+#include "systems/physics/basic_physics.h" 
 
-#include "scene/scene_manager.h"
-#include "data/resource_manager.h"
-#include "world/world.h"
+
+
 
 namespace aurora {
 
@@ -57,6 +60,10 @@ namespace aurora {
 
 
         RenderSystem renderSystem;
+
+        // ONE physics world for the whole game (all scenes share it).
+        // Owned locally by the loop: nothing outside needs to reach it yet.
+        BasicPhysicsSystem physicsSystem;
 
         constexpr float kMaxDt   = 0.25f;
         constexpr float kFixedDt = 1.0f / 120.0f;
@@ -106,26 +113,31 @@ namespace aurora {
             */
 
             accumulator += frameDelta;
-
             while (accumulator >= kFixedDt) {
+
+                // 1) Integration: EVERY scene integrates its Body2D velocities.
                 for (const auto& s : scenes) s->fixedUpdate(kFixedDt);
+
+                // 2) Global collision: ONE physics world sees ALL scenes at once.
+                //    Local vector<Scene*> so step() can take non-const pointers.
+                std::vector<Scene*> scenePtrs;
+
+                scenePtrs.reserve(scenes.size());
+
+                for (const auto& s : scenes) scenePtrs.push_back(s.get());
+                
+                physicsSystem.step(scenePtrs);
+
                 accumulator -= kFixedDt;
             }
-
 
             // ---- DESTROY SWEEP: ALL scenes ----
             for (const auto& s : scenes) s->flushDestroyRequests(); 
 
-            /***********************************************************************
-
-                SAFE POINT #2: apply any level load requested during the previous
-                update/event/collision dispatch. Doing it here means gameplay code
-                never has to worry about WHEN calling loadScene is safe.
-
-            ***********************************************************************/
+            // ---- SAFE POINT: apply pending load ----------------------------
             aurora::SceneManager::processPendingSceneLoad();
 
-            // ---- PER-FRAME PHASE: ALL scenes (E) ----
+            // ---- PER-FRAME PHASE -------------------------------------------
             time_.beginFrame(frameDelta, /*paused=*/false);
             for (const auto& s : scenes) s->update(time_.delta());
 

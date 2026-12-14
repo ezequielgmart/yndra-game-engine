@@ -1,5 +1,5 @@
 #include "basic_physics.h"
-#include <cstdio>   // arriba
+#include <cstdio>    
 #include "scene/scene.h"
 #include "game_objects/game_object.h"
 #include "components/transform/transform.h"
@@ -165,7 +165,7 @@ namespace aurora {
         // namespace
     }
 
-    void BasicPhysicsSystem::step(Scene& scene) {
+    void BasicPhysicsSystem::step(const std::vector<Scene*>& scenes) {
         
         
 
@@ -175,28 +175,25 @@ namespace aurora {
         std::vector<Body> bodies;
         bodies.reserve(32);  // small scene; avoids a realloc in the common case
 
-        scene.forEachObject([&bodies](GameObject* obj) {
 
-            if (!obj) return;
+        for (Scene* scene : scenes) {
+            if (!scene) continue;   // defensive: skip null scene slots
 
-            Transform* transform = obj->getComponent<Transform>();
-            if (!transform) return;                        // no position -> skip
+            scene->forEachObject([&bodies](GameObject* obj) {
+                if (!obj) return;
 
-            // SUBTYPE-AWARE COLLIDER LOOKUP:
-            //   getComponent<T>() uses the EXACT key typeid(T), so it will NOT
-            //   find a PaddleCollider when asked for a BoxCollider (the stored
-            //   key is typeid(PaddleCollider)). findComponent<T>() uses
-            //   dynamic_cast and DOES match subclasses. This is what lets the
-            //   paddle (PaddleCollider : BoxCollider) participate in physics
-            //   without the engine having to know the concrete game type.
-            Collider* collider = obj->findComponent<BoxCollider>();
-            if (!collider) collider = obj->findComponent<CircleCollider>();
-            if (!collider) return;                         // not collidable
+                Transform* transform = obj->getComponent<Transform>();
+                if (!transform) return;
 
-            Body2D* body = obj->getComponent<Body2D>();    // exact type is fine
-            bodies.push_back(Body{ transform, collider, body });
+                // SUBTYPE-AWARE lookup (PaddleCollider : BoxCollider, etc.).
+                Collider* collider = obj->findComponent<BoxCollider>();
+                if (!collider) collider = obj->findComponent<CircleCollider>();
+                if (!collider) return;
 
-        });
+                Body2D* body = obj->getComponent<Body2D>();
+                bodies.push_back(Body{ transform, collider, body });
+            });
+        }
 
         
         // TEMP: how many collidable bodies did we actually collect?

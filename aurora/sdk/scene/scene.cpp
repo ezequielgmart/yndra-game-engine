@@ -100,9 +100,7 @@ namespace aurora {
         for (const auto& obj : gameObjects_) {
             obj->fixedUpdate(fixedDt);
         }
-        // Phase 2: detect + resolve contacts AFTER all positions are integrated,
-        // so collision uses this step's final positions (no tunneling between steps).
-        physicsSystem_.step(*this);
+
     }
 
     void Scene::clearAllObjects() {

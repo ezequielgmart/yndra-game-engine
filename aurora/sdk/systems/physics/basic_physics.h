@@ -1,5 +1,7 @@
 #pragma once 
 
+#include <vector> 
+
 namespace aurora { 
 
     class Scene; 
@@ -36,8 +38,14 @@ namespace aurora {
             BasicPhysicsSystem() = default;
             ~BasicPhysicsSystem() = default;
 
-            // Detect + resolve one fixed step over the given scene.
-            void step(Scene& scene);
+            /* 
+                GLOBAL PHYSICS: the system receives every active scene, gath
+                their collidables into ONE shared pool, and tests all pai
+                This is what enables collisions BETWEEN additive scenes (Un
+                without layers). Integration (Body2D) already ran per-scene
+                Scene::fixedUpdate; this only detects + resolves contacts.
+            */
+            void step(const std::vector<Scene*>& scenes);
     };
 
 }

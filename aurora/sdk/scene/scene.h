@@ -16,7 +16,6 @@ key points:
 #include <string>
 #include <functional>   // std::function for forEachObject
 #include "game_objects/game_object.h"
-#include "systems/physics/basic_physics.h"   // BasicPhysicsSystem (owned by value)
 
 namespace aurora { 
 
@@ -98,7 +97,6 @@ class IInput;   //  forward declaration; we only store/forward a pointer.
             
             IInput* input_ = nullptr;   //  non-owning; injected into each GameObject.
 
-            BasicPhysicsSystem physicsSystem_;   // runs once per fixed step
 
     };
 }
