@@ -86,6 +86,7 @@ namespace aurora {
                     std::printf("[runtime -> log ] debug mode off \n");
                 } else { 
                     std::printf("[runtime -> log ] debug mode on \n");
+                    // World::instance().setLayerCollision(Layer::Wall, Layer::Player, false);
                 }
             }
 

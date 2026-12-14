@@ -8,7 +8,13 @@
 namespace aurora {
 
     class GameObject; 
-    
+
+    // Constructor: initialize the collision matrix to ALL-ON so nothing changes
+    // until a pair is explicitly disabled.
+    World::World() {
+        resetLayerMatrixAllOn();
+    }
+
     // Defined out-of-line (see world.h). unique_ptr<Scene> is destroyed here,
     // where Scene is a complete type.
     World::~World() = default;
@@ -82,6 +88,48 @@ namespace aurora {
         // Explicit target: no guessing the active scene. Null-safe.
         if (!scene) return nullptr;
         return scene->createGameObject(name, x, y);
+    }
+
+    void World::resetLayerMatrixAllOn() {
+        // Every layer collides with every layer. Build a mask with all bits set
+        // for the number of layers we have.
+        const std::size_t count = static_cast<std::size_t>(Layer::Count);
+
+        const std::uint32_t all = (count >= 32)
+            ? 0xFFFFFFFFu
+            : ((1u << count) - 1u);
+
+        for (std::size_t i = 0; i < count; ++i) {
+            layer_mask_[i] = all;
+        }
+    }
+
+    void World::setLayerCollision(Layer a, Layer b, bool enabled) {
+        const std::size_t ia = static_cast<std::size_t>(a);
+        const std::size_t ib = static_cast<std::size_t>(b);
+        const std::size_t count = static_cast<std::size_t>(Layer::Count);
+
+        if (ia >= count || ib >= count) return;   // defensive: ignore bad layers
+
+        // Set or clear bit ib in mask[ia], and bit ia in mask[ib] (symmetric).
+        if (enabled) {
+            layer_mask_[ia] |=  (1u << ib);
+            layer_mask_[ib] |=  (1u << ia);
+        } else {
+            layer_mask_[ia] &= ~(1u << ib);
+            layer_mask_[ib] &= ~(1u << ia);
+        }
+    }
+
+    bool World::layersCollide(Layer a, Layer b) const {
+        const std::size_t ia = static_cast<std::size_t>(a);
+        const std::size_t ib = static_cast<std::size_t>(b);
+        const std::size_t count = static_cast<std::size_t>(Layer::Count);
+
+        if (ia >= count || ib >= count) return true;  // defensive: don't block
+
+        // Collide iff bit b is set in a's mask.
+        return (layer_mask_[ia] & (1u << ib)) != 0;
     }
 
 } // end namespace aurora

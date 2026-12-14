@@ -40,7 +40,7 @@
           "type": "Transform",
           "data": { "x": 0.0, "y": 100.0, "rotation": 0.0, "scale": 1.0 }
         },
-        { "type": "BoxCollider", "data": { "width": 1.0, "height": 1000.0 } }
+        { "type": "BoxCollider", "data": { "width": 1.0, "height": 1000.0, "layer": "Wall" } }
       ]
     },
     {
@@ -87,7 +87,7 @@
             "height": 25.0
           }
         },
-        { "type": "CircleCollider", "data": { "radius": 12.5 } },
+        { "type": "CircleCollider", "data": { "radius": 9.5, "layer": "Player" } },
         {
           "type": "Body2D",
           "data": { "is_kinematic": true, "velocity_x": 0.0, "velocity_y": 0.0 }

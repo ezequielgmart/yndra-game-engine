@@ -2,7 +2,9 @@
 
 #include <string> 
 #include <vector>
-#include <memory>   //  required for std::unique_ptr<Scene>
+#include <memory>    
+#include <cstdint> 
+#include "components/colliders/layer.h" 
 #include "scene/scene.h" 
 
 
@@ -49,6 +51,15 @@ namespace aurora {
 
         Scene* loadSceneAdditive(const std::string& key = "default");
 
+        // Enable/disable collision between two layers (applied both ways).
+        void setLayerCollision(Layer a, Layer b, bool enabled);
+
+        // Query: may a collider on layer `a` collide with one on layer `b`?
+        bool layersCollide(Layer a, Layer b) const;
+
+        // Reset the whole matrix to "everything collides" (default state).
+        void resetLayerMatrixAllOn();
+
         // setters
         void loadScene(Scene* scene);  
         void setDebugModeOn(bool value); 
@@ -79,7 +90,7 @@ namespace aurora {
                                      float x = 0.0f, float y = 0.0f);
         
     private:
-        World() = default;
+        World();
 
         std::vector<std::unique_ptr<Scene>> _scenes; 
         IInput* _input = nullptr;        // borrowed (engine-owned)
@@ -89,6 +100,9 @@ namespace aurora {
         std::string assets_root = "assets";
         std::string levels_root = "levels";
         ResourcesManager* _resources = nullptr;  // borrowed (Runtime-owned)
+        
+        // Bitmask per layer: bit b set in mask_[a] <=> a collides with b.
+        std::uint32_t layer_mask_[static_cast<std::size_t>(Layer::Count)] {};
 
     };
 

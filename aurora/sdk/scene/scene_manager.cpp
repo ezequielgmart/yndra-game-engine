@@ -10,6 +10,8 @@
 // Concrete component types whose `data` block needs field-by-field mapping.
 #include "components/transform/transform.h"
 #include "components/render/sprite_render.h"
+#include "components/colliders/collider.h"   
+#include "components/colliders/layer.h"
 #include "components/colliders/box_collider.h"
 #include "components/colliders/circle_collider.h"
 #include "components/body2d/body2d.h"
@@ -46,8 +48,16 @@ void applyComponentData(Component& component, const nlohmann::json& data,
     // such as PaddleController or BallMotor need no configuration).
     if (!data.is_object()) return;
 
-    const std::string& owner_name = entity_id;   // for diagnostics only
+    const std::string& owner_name = entity_id;   
     (void)owner_name;
+
+    // ------ Layer ---------------------------------------------------------------
+
+    if (auto* as_collider = dynamic_cast<Collider*>(&component)) {
+        if (data.contains("layer") && data["layer"].is_string()) {
+            as_collider->setLayer(layerFromName(data["layer"].get<std::string>()));
+        }
+    }
 
     // ---- Transform ---------------------------------------------------------
     if (auto* t = dynamic_cast<Transform*>(&component)) {
@@ -86,8 +96,9 @@ void applyComponentData(Component& component, const nlohmann::json& data,
     if (auto* b = dynamic_cast<BoxCollider*>(&component)) {
         b->setSize(data.value("width",  b->getWidth()),
                    data.value("height", b->getHeight()));
-        return;
+        return;    
     }
+
 
     // ---- CircleCollider ---------------------------------------------------
     if (auto* c = dynamic_cast<CircleCollider*>(&component)) {
