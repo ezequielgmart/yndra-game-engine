@@ -1,13 +1,24 @@
 #pragma once
+
 #include <string> 
 #include <vector>
+#include <memory>    
+#include <cstdint> 
+#include "components/colliders/layer.h" 
+#include "scene/scene.h" 
+
+
 namespace aurora {
 
     class Scene;        // forward declaration (ref only)
     class GameObject;   // forward declaration — needed for the GameObject* return type
+    class ResourcesManager; // forward decl
+    class IInput; 
 
     class World {
+
     public:
+
         static World& instance() {
             static World w;
             return w;
@@ -18,26 +29,81 @@ namespace aurora {
         World(World&&)                 = delete;
         World& operator=(World&&)      = delete;
 
-        ~World() = default;
+        ~World();
+
+        /* ---- Scene ownership --------------------------------------
+        
+            World is the OWNER of the active scene. This single call creates, registers and owns the scene, so callers can never leave World with a dangling or uninitialised pointer. The previous Scene& instance lived on the caller's stack; that is what caused the dangling pointer when SceneManager tried to "create" a scene it did not own.
+
+        */
+
+        Scene* createScene(const std::string& key = "default");
+        
+
+        /*
+        
+        Convenience: create a NEW empty scene on top of the existing ones and
+         make it active. Returns a non-owning pointer owned by World.
+         NOTE: this only creates the scene container; the actual level JSON is
+         loaded by SceneManager::loadSceneAdditive(key) at a safe point.
+
+        */
+
+        Scene* loadSceneAdditive(const std::string& key = "default");
+
+        // Enable/disable collision between two layers (applied both ways).
+        void setLayerCollision(Layer a, Layer b, bool enabled);
+
+        // Query: may a collider on layer `a` collide with one on layer `b`?
+        bool layersCollide(Layer a, Layer b) const;
+
+        // Reset the whole matrix to "everything collides" (default state).
+        void resetLayerMatrixAllOn();
 
         // setters
-        void   loadScene(Scene& scene);  
+        void loadScene(Scene* scene);  
         void setDebugModeOn(bool value); 
+        void setDevMode(bool value); 
         void setDisplay(int width, int height); 
-
+        void setAssetsRoot(const std::string& root); 
+        void setLevelsRoot(const std::string& root);  
+        void setInput(IInput* input) { _input = input; }
+        void setResourcesManager(ResourcesManager* resources);     
+        void clearDebugConsole(); 
+        
         // getters       
-        Scene* getLoadedScene() const;         
-        bool getDebugModeOn() const;
+        const std::vector<std::unique_ptr<Scene>>& getScenes() const;
+        
+        Scene* getActiveScene() const;
+        Scene* findSceneByName(const std::string& key) const;
+
+        IInput* getInput() const;    
+        bool getDebugModeOn() const;      
+        bool getDevMode() const;
         std::vector<int> getDisplay() const;
+        const std::string& getAssetsRoot() const;  
+        const std::string& getLevelsRoot() const; 
+        ResourcesManager* getResourcesManager() const;    
 
 
-
-        GameObject* createGameObject(const std::string& name, float x = 0.0f, float y = 0.0f);
+        GameObject* createGameObject(Scene* scene, const std::string& name,
+                                     float x = 0.0f, float y = 0.0f);
         
     private:
-        World() = default;
-        Scene* _scene = nullptr;
-        bool debug_mode_on = true;  std::vector<int> display = {0, 0};
+        World();
+
+        std::vector<std::unique_ptr<Scene>> _scenes; 
+        IInput* _input = nullptr;        // borrowed (engine-owned)
+        bool debug_mode_on = false;
+        bool dev_mode = true;
+        std::vector<int> display = {0, 0};
+        std::string assets_root = "assets";
+        std::string levels_root = "levels";
+        ResourcesManager* _resources = nullptr;  // borrowed (Runtime-owned)
+        
+        // Bitmask per layer: bit b set in mask_[a] <=> a collides with b.
+        std::uint32_t layer_mask_[static_cast<std::size_t>(Layer::Count)] {};
+
     };
 
 } // namespace aurora

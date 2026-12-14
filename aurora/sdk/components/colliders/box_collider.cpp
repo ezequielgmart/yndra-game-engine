@@ -2,6 +2,7 @@
 #include "box_collider.h"
 #include "circle_collider.h"
 #include "components/transform/transform.h"
+#include "components/registry/component_registry.h"
 #include <algorithm> 
 
 namespace aurora {
@@ -63,5 +64,8 @@ bool BoxCollider::overlapsCircle(const CircleCollider& other) const {
     // Compare squared distances to avoid a square root (cheaper, no precision loss).
     return distSq <= other.getRadius() * other.getRadius();
 }
+
+
+AURORA_REGISTER_COMPONENT("BoxCollider", BoxCollider);
 
 } // namespace aurora

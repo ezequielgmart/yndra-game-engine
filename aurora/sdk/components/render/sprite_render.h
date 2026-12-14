@@ -29,20 +29,21 @@ namespace aurora {
 
             ~SpriteRender() override = default;
 
-            void setSpritePath(std::string value); 
-            void setWidth(float value); 
-            void setHeight(float value); 
+            // Inline: stored as a stable logical key, not a disk path.
+            void setSpritePath(const std::string& logicalKey) { sprite_path_ = logicalKey; }
+            const std::string& getSpritePath() const { return sprite_path_; }
 
-            std::string getSpritePath() const { return sprite_path; } 
-
-            float getWidth() const { return width; }
-            float getHeight() const { return height; } 
+            // Defined in sprite_render.cpp.
+            void setWidth(float value);
+            void setHeight(float value);
+            float getWidth()  const { return width_; }
+            float getHeight() const { return height_; } 
 
         private: 
 
-            std::string sprite_path; 
-            float width{0.0f}; 
-            float height{.0f}; 
+        std::string sprite_path_;     // logical texture key
+        float width_{0.0f};           // FULL width (not half-extent)
+        float height_{0.0f};          // FULL height (not half-extent)
 
 
     };

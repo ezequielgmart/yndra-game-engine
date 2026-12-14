@@ -31,5 +31,8 @@ namespace brick_breakers {
         aurora::GameObject* brick = nullptr;   // non-owning; Scene owns it
     };
 
+    
+    struct PlayerDiedEvent { };
+    
     struct GameOver {}; 
 }

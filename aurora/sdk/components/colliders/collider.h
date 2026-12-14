@@ -1,6 +1,7 @@
 #pragma once
 
 #include "components/component_base.h"
+#include "components/colliders/layer.h" 
 
 namespace aurora {
 
@@ -41,11 +42,17 @@ public:
     virtual bool overlapsBox(const BoxCollider& other) const = 0;
     virtual bool overlapsCircle(const CircleCollider& other) const = 0;
 
+    void   setLayer(Layer layer) { layer_ = layer; }
+    Layer  getLayer() const      { return layer_; }
+
 protected:
     // Cached, non-owning pointer to the owner's Transform (single source of truth
     // for position). Never null under the Scene contract, but callers should not
     // rely on that if a GameObject is built manually.
-    Transform* transform_ { nullptr };
+    Transform* transform_ { nullptr };    
+    
+    // Collision category of this collider. Default keeps everything colliding.
+    Layer layer_ { Layer::Default }; 
 };
 
 } // namespace aurora

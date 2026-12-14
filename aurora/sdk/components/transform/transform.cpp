@@ -1,4 +1,5 @@
 #include "transform.h"
+#include "components/registry/component_registry.h"
 
 namespace aurora {
 
@@ -11,4 +12,5 @@ namespace aurora {
     void Transform::setRotation(float rotation) { this->rotation = rotation; }
     void Transform::setScale(float scale) { this->scale = scale; }
 
+AURORA_REGISTER_COMPONENT("Transform", Transform)
 }

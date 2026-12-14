@@ -17,7 +17,7 @@ namespace aurora {
  */
 class CircleCollider : public Collider {
 public:
-    CircleCollider(GameObject* owner, float radius);
+    CircleCollider(GameObject* owner, float radius = 0.0f);
 
     ~CircleCollider() override = default;
 
@@ -29,6 +29,7 @@ public:
     float getX() const;
     float getY() const;
     float getRadius() const { return radius_; }
+    void setRadius(float radius) { radius_ = radius; }
 
 private:
     float radius_ { 0.0f };

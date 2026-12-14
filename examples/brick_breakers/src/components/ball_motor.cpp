@@ -44,7 +44,7 @@ namespace {
 
 
     void BallMotor::onInit() {
-        aurora::Scene* scene = aurora::World::instance().getLoadedScene();
+        aurora::Scene* scene = aurora::World::instance().findSceneByName("level_1");
 
         if (!scene) return;
 

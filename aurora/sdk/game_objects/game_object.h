@@ -164,8 +164,16 @@ public:
     
     // Any component may request its owner's removal. Deferred: the Scene
     // performs the actual deletion at a safe point (never mid-dispatch).
-    void requestDestroy() { destroy_requested_ = true; }
+    void requestDestroy() {
+      // only allowed to mark to be detroyed no-perpetual objs 
+      if(!perpetual_){
+        destroy_requested_ = true;
+      } 
+    }
+    void dontDestroyOnLoad()  { perpetual_ = true;  }
     bool isDestroyRequested() const { return destroy_requested_; }
+    bool isPerpetual() const { return perpetual_;}
+
 
         /*
      findComponent<T>()
@@ -207,6 +215,7 @@ private:
 
     
     bool destroy_requested_ = false;
+    bool perpetual_ = false;
     
     //  non-owning pointer to the input system. The engine (Runtime/Scene)
     // owns the actual IInput; the GameObject merely borrows it.

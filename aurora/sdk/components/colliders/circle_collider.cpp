@@ -1,6 +1,7 @@
 #include "circle_collider.h"
 #include "box_collider.h"
 #include "components/transform/transform.h"
+#include "components/registry/component_registry.h"
 
 namespace aurora {
 
@@ -40,5 +41,7 @@ bool CircleCollider::overlapsBox(const BoxCollider& other) const {
     // operand order via the other's method keeps a single source of truth.
     return other.overlapsCircle(*this);
 }
+
+AURORA_REGISTER_COMPONENT("CircleCollider", CircleCollider)
 
 } // namespace aurora

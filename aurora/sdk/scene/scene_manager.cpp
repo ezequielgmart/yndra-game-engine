@@ -1,0 +1,341 @@
+#include "scene_manager.h"
+
+#include "scene/scene.h"                              // createGameObject / find
+#include "world/world.h"                              // World::instance()
+#include "utils/json_handler.h"                       // JsonFileLoader + JsonFileException
+#include "components/component_base.h"                // Component (full type)
+#include "components/registry/component_registry.h"   // ComponentRegistry
+#include "game_objects/game_object.h"                 // GameObject::addComponent(name), getComponent<T>
+
+// Concrete component types whose `data` block needs field-by-field mapping.
+#include "components/transform/transform.h"
+#include "components/render/sprite_render.h"
+#include "components/colliders/collider.h"   
+#include "components/colliders/layer.h"
+#include "components/colliders/box_collider.h"
+#include "components/colliders/circle_collider.h"
+#include "components/body2d/body2d.h"
+
+#include "data/resource_manager.h" 
+
+#include <nlohmann/json.hpp>
+#include <cstdio>
+#include <string>
+#include <string_view>
+
+namespace aurora {
+
+namespace {
+
+    bool        s_has_pending      = false;
+    bool        s_pending_additive = false;
+    std::string s_pending_key;
+
+/*******************************************************************************
+
+Single place that maps a JSON `data` object onto a concrete component.
+It is called right AFTER the component exists (created via the registry),
+so onInit() has already run and every setter is valid.
+
+Why a switch on typeid and not a generic reflection layer: the engine has no
+reflection, and this keeps the mapping explicit, compile-checked and local.
+Adding a new JSON-drivable component = adding ONE branch here.
+
+*******************************************************************************/
+void applyComponentData(Component& component, const nlohmann::json& data,
+                        const std::string& entity_id) {
+    // Defensive: a component without `data` is valid (pure marker components
+    // such as PaddleController or BallMotor need no configuration).
+    if (!data.is_object()) return;
+
+    const std::string& owner_name = entity_id;   
+    (void)owner_name;
+
+    // ------ Layer ---------------------------------------------------------------
+
+    if (auto* as_collider = dynamic_cast<Collider*>(&component)) {
+        if (data.contains("layer") && data["layer"].is_string()) {
+            as_collider->setLayer(layerFromName(data["layer"].get<std::string>()));
+        }
+    }
+
+    // ---- Transform ---------------------------------------------------------
+    if (auto* t = dynamic_cast<Transform*>(&component)) {
+        // NOTE: createGameObject() seeds x/y at 0 here; the JSON is authoritative.
+        const float x        = data.value("x",        t->getX());
+        const float y        = data.value("y",        t->getY());
+        const float rotation = data.value("rotation", t->getRotation());
+        const float scale    = data.value("scale",    t->getScale());
+        t->setPosition(x, y);
+        t->setRotation(rotation);
+        t->setScale(scale);
+        return;
+    }
+
+    // ---- SpriteRender ("render" component) --------------------------------
+    if (auto* s = dynamic_cast<SpriteRender*>(&component)) {
+
+        /********************************* 
+
+            The JSON already carries the CANONICAL LOGICAL KEY. The engine does not translate names: normalization (extension, folders) is the ResourcesManager's concern (devPathFor / pack keys).
+
+        
+        ****************************************/
+
+        if (data.contains("sprite")) {
+            s->setSpritePath(data.value("sprite", std::string{}));
+        } else if (data.contains("texture")) {
+            s->setSpritePath(data.value("texture", std::string{}));
+        }
+        s->setWidth(data.value("width",  s->getWidth()));
+        s->setHeight(data.value("height", s->getHeight()));
+        return;
+    }
+
+    // ---- BoxCollider ------------------------------------------------------
+    if (auto* b = dynamic_cast<BoxCollider*>(&component)) {
+        b->setSize(data.value("width",  b->getWidth()),
+                   data.value("height", b->getHeight()));
+        return;    
+    }
+
+
+    // ---- CircleCollider ---------------------------------------------------
+    if (auto* c = dynamic_cast<CircleCollider*>(&component)) {
+        c->setRadius(data.value("radius", c->getRadius()));
+        return;
+    }
+
+    // ---- Body2D -----------------------------------------------------------
+    if (auto* body = dynamic_cast<Body2D*>(&component)) {
+        body->setIsKinematic(data.value("is_kinematic", body->isKinematic()));
+        body->setVelocity(data.value("velocity_x", body->getVelocityX()),
+                          data.value("velocity_y", body->getVelocityY()));
+        return;
+    }
+
+    // Unknown drivable component: it was still created successfully (e.g. a
+    // behaviour), it simply has nothing to configure from `data`.
+    if (World::instance().getDebugModeOn()) std::fprintf(stderr,
+                 "[SceneManager] Entity '%s': component has no data mapping; "
+                 "its 'data' block was ignored.\n",
+                 owner_name.c_str());
+}
+
+// Builds ONE entity (GameObject + all its components) into `scene`.
+// Returns false only when the entity itself is unusable (missing id, etc.).
+bool buildEntity(Scene& scene, const nlohmann::json& entity, std::size_t index) {
+    // ---- 1) Identity -------------------------------------------------------
+    // `entity_id` is mandatory: it is the GameObject name used by findByName().
+    if (!entity.contains("entity_id") || !entity["entity_id"].is_string()) {
+        std::fprintf(stderr,
+                     "[SceneManager] Entity #%zu skipped: missing or invalid "
+                     "'entity_id' (string expected).\n", index);
+        return false;
+    }
+    const std::string entity_id = entity["entity_id"].get<std::string>();
+
+    // ---- 2) Components array (optional but must be valid if present) ------
+    if (entity.contains("components") && !entity["components"].is_array()) {
+        std::fprintf(stderr,
+                     "[SceneManager] Entity '%s' skipped: 'components' must be "
+                     "an array.\n", entity_id.c_str());
+        return false;
+    }
+    const nlohmann::json components =
+        entity.contains("components") ? entity["components"] : nlohmann::json::array();
+
+    // ---- 3) Spawn the GameObject ------------------------------------------
+    // Created at 0,0 on purpose: the Transform data (if present) is applied
+    // below through the regular component pipeline, which keeps ONE code path
+    // for positioning. If the JSON omits Transform, the object stays at 0,0.
+    GameObject* go = scene.createGameObject(entity_id);
+    if (!go) {
+        std::fprintf(stderr,
+                     "[SceneManager] Entity '%s' skipped: createGameObject "
+                     "failed.\n", entity_id.c_str());
+        return false;
+    }
+
+    // ---- 4) Attach every declared component --------------------------------
+    for (std::size_t i = 0; i < components.size(); ++i) {
+        const nlohmann::json& comp = components[i];
+
+        if (!comp.is_object() || !comp.contains("type") || !comp["type"].is_string()) {
+            std::fprintf(stderr,
+                         "[SceneManager] Entity '%s': component #%zu skipped "
+                         "(missing 'type' string).\n", entity_id.c_str(), i);
+            continue;
+        }
+        const std::string type = comp["type"].get<std::string>();
+
+        // Existence check first so we can emit a clear message instead of the
+        // generic "Unknown component" printed by GameObject::addComponent.
+        if (!ComponentRegistry::instance().has(type)) {
+            std::fprintf(stderr,
+                         "[SceneManager] Entity '%s': component '%s' skipped "
+                         "(not registered).\n", entity_id.c_str(), type.c_str());
+            continue;
+        }
+
+        // Registry-created: no concrete type needed at the call site, and
+        // onInit() runs inside addComponent(name).
+        Component* created = go->addComponent(type);
+        if (!created) {
+            std::fprintf(stderr,
+                         "[SceneManager] Entity '%s': component '%s' could not "
+                         "be created.\n", entity_id.c_str(), type.c_str());
+            continue;
+        }
+
+        // ---- 5) Apply the component's `data` block -------------------------
+        const nlohmann::json data =
+            comp.contains("data") ? comp["data"] : nlohmann::json::object();
+        applyComponentData(*created, data, entity_id);
+    }
+
+    return true;
+}
+
+} // namespace
+
+/***********************************************************
+
+Turns the level's raw bytes into a parsed tree. TODAY the level format IS
+JSON, so this is a SINGLE in-memory parse: the bytes are already in RAM, we
+never touch a path here. This is the ONE place that knows the wire format,
+which is what makes the future binary/pack swap a localized change.
+
+TODO(pack/cook): when the release .data ships a BINARY level (Unity-style
+  cook step), replace the body of this function with a binary deserializer.
+  The rest of loadScene() stays unchanged because it only consumes a tree.
+
+*************************************************************/
+
+nlohmann::json deserializeLevel(const std::vector<uint8_t>& bytes,
+                                const std::string& key) {
+    try {
+        // nlohmann can parse straight from a byte range; the "label" argument is
+        // only used in error messages (stands in for the old file path).
+        return nlohmann::json::parse(bytes.begin(), bytes.end(),
+                                     /*cb=*/nullptr,
+                                     /*allow_exceptions=*/true,
+                                     /*ignore_comments=*/false);
+    } catch (const nlohmann::json::exception& e) {
+        // Normalize to the engine's JSON exception so callers see a familiar type.
+        throw JsonFileException(key, e.what());
+    }
+}
+
+// PUBLIC: just record the request. Do NOT touch the Scene here.
+bool SceneManager::loadScene(const std::string& key) {
+    s_pending_key      = key;
+    s_pending_additive = false;   // replace mode
+    s_has_pending      = true;
+    return true;
+}
+
+bool SceneManager::loadSceneAdditive(const std::string& key) {
+    s_pending_key      = key;
+    s_pending_additive = true;    // additive mode
+    s_has_pending      = true;
+    return true;
+}
+
+bool SceneManager::hasPendingSceneLoad() {
+    return s_has_pending;
+}
+
+// Executed by Runtime at a safe point (between frames).
+bool SceneManager::processPendingSceneLoad() {
+    if (!s_has_pending) return true;    
+    s_has_pending = false;
+
+    const std::string key         = s_pending_key;
+    const bool        is_additive = s_pending_additive;
+    s_pending_key.clear();
+    s_pending_additive = false;
+
+    if (is_additive) {
+ 
+        Scene* new_scene = World::instance().loadSceneAdditive(key);
+        if (!new_scene) {
+            std::fprintf(stderr,
+                        "[SceneManager] loadSceneAdditive('%s') failed: could "
+                        "not create scene.\n", key.c_str());
+            return false;
+        }
+        return runScene(new_scene, key);
+    }
+
+    // REPLACE: load into the active scene. Keep DontDestroyOnLoad objects,
+    // wipe the rest. First-ever load creates it.
+    Scene* scene = World::instance().getActiveScene();
+
+    if (!scene) {
+        scene = World::instance().createScene(key);   // first-ever load
+    } else {
+        scene->clearAllObjectsExceptDontDestroyOnLoad();
+    }
+    
+    return runScene(scene, key);
+}
+
+bool SceneManager::runScene(Scene* scene, const std::string& key){ 
+
+    // The ResourcesManager also comes from World (registered by Runtime)
+    ResourcesManager* resources = World::instance().getResourcesManager();
+    if (!resources) {
+        std::fprintf(stderr,
+                    "[SceneManager] loadScene('%s') failed: no ResourcesManager "
+                    "registered in World. Construct the Runtime BEFORE loading "
+                    "a level.\n", key.c_str());
+        return false;
+    }
+
+    // ---- 3) Resolve the LOGICAL key to RAW BYTES (mode-aware) --------------
+    std::vector<uint8_t> bytes = resources->loadLevelBytes(key);
+    if (bytes.empty()) {
+        std::fprintf(stderr,
+                    "[SceneManager] loadScene('%s') failed: could not resolve "
+                    "level bytes (dev: check levels_root + key; release: no "
+                    "pack yet).\n", key.c_str());
+        return false;
+    }
+
+    // ---- 4) Deserialize the bytes ONCE (JSON today; binary later) ----------
+    nlohmann::json level;
+    try {
+        level = deserializeLevel(bytes, key);
+    } catch (const JsonFileException& e) {
+        std::fprintf(stderr, "[SceneManager] %s\n", e.what());
+        return false;
+    }
+
+    // ---- 5) Locate the entities list --------------------------------------
+    // Contract: { "name": "...", "game_objects": [ ... ] }
+    if (!level.contains("game_objects") || !level["game_objects"].is_array()) {
+        std::fprintf(stderr,
+                    "[SceneManager] '%s' is not a valid level: expected a "
+                    "top-level 'game_objects' array.\n", key.c_str());
+        return false;
+    }
+    const nlohmann::json& entities = level["game_objects"];
+
+    // ---- 6) Build entity by entity ----------------------------------------
+    // A failed entity is skipped and reported; loading continues so one typo
+    // does not blank out the whole level (useful while iterating on level data).
+    std::size_t loaded = 0;
+    for (std::size_t i = 0; i < entities.size(); ++i) {
+        if (buildEntity(*scene, entities[i], i)) ++loaded;
+    }
+
+    // std::printf("[SceneManager] Loaded %zu/%zu entities from level '%s'.\n",
+    //             loaded, entities.size(), key.c_str());
+
+return true;
+
+}
+        
+    
+} // namespace aurora

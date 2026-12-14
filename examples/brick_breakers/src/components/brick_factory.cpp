@@ -8,11 +8,13 @@
 
 namespace brickBreakers {
 
-    aurora::GameObject* createBrick(float x, float y) {
-        static const std::string spritePath =
-            R"(C:\Users\jerem\Documents\yndra-game-engine\examples\brick_breakers\assets\block_blue.png)";
+    aurora::GameObject* createBrick(aurora::Scene* scene, float x, float y) {
 
-        auto* go = aurora::World::instance().createGameObject("brick", x, y);
+        // TODO: This should be change into a prefab obj
+        static const std::string spritePath = "block_blue";
+
+        // ADDITIVE-AWARE: create explicitly in the given scene.
+        auto* go = aurora::World::instance().createGameObject(scene, "brick", x, y);
         if (!go) return nullptr;
 
         auto* sprite = go->addComponent<aurora::SpriteRender>();

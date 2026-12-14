@@ -1,6 +1,7 @@
 #include "scene.h"
 #include "components/transform/transform.h"
 #include <algorithm>   // std::remove_if
+#include "world/world.h"
 
 namespace aurora {
 
@@ -18,7 +19,8 @@ namespace aurora {
         obj->addComponent<Transform>();  // Transform is mandatory by design
 
         //  inject the input BEFORE any component can run logic. Components are created later via addComponent, so by the time onUpdate() runs, getInput() already returns a valid pointer.
-        obj->setInput(input_);
+        
+        obj->setInput(World::instance().getInput());
 
         // Cache the raw pointer before moving ownership into the scene's container.
         GameObject* raw = obj.get();
@@ -98,9 +100,7 @@ namespace aurora {
         for (const auto& obj : gameObjects_) {
             obj->fixedUpdate(fixedDt);
         }
-        // Phase 2: detect + resolve contacts AFTER all positions are integrated,
-        // so collision uses this step's final positions (no tunneling between steps).
-        physicsSystem_.step(*this);
+
     }
 
     void Scene::clearAllObjects() {
@@ -120,5 +120,19 @@ namespace aurora {
         }
     }
 
+    void Scene::clearAllObjectsExceptDontDestroyOnLoad() {
+        // Two-phase removal, identical pattern to flushDestroyRequests:
+        // std::remove_if keeps the surviving unique_ptrs in order and the tail erase
+        // destroys the rest (running ~GameObject -> ~Component of the removed ones).
+        gameObjects_.erase(
+            std::remove_if(gameObjects_.begin(), gameObjects_.end(),
+                [](const std::unique_ptr<GameObject>& obj) {
+                    if (!obj) return true;                       // prune null slots
+                    return !obj->isPerpetual();          // keep persistent
+                }),
+            gameObjects_.end()
+        );
+        // NOTE: nextId_ is intentionally NOT reset (monotonic ids are contractual).
+    }
  /*  namespace aurora */
 }
