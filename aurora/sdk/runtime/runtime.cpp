@@ -2,14 +2,19 @@
 #include "systems/render/IRenderer.h"
 #include "systems/input/IInput.h"
 #include "scene/scene.h"
+
 #include "systems/render/render.h"
+#include "systems/render/SDLRenderer.h"
+#include "systems/input/SDLInput.h"
+
+#include "scene/scene_manager.h"
 #include "data/resource_manager.h"
 #include "world/world.h"
 
 namespace aurora {
 
-    Runtime::Runtime(IRenderer* renderer, IInput* input)
-        : renderer_(renderer), input_(input) {
+    Runtime::Runtime(IRenderer* renderer)
+        : renderer_(renderer) {
 
         // Build the manager once. It needs the renderer to upload textures.
         // Guard against a null renderer: leave resources_ null and bail in run().
@@ -33,89 +38,62 @@ namespace aurora {
     }
     
 
-    void Runtime::run(Scene& scene) {
 
-        if (!renderer_ || !input_ || !resources_) return;
+    void Runtime::run() {
 
-        /*
+        if (!renderer_ || !resources_) return;
+
+        /* --------------------------------------
+         Load the level FIRST. This is what actually sets the scene 
+        -------------------------------------------   */
         
-            Propagate the input to the Scene AND to every object already created. This makes injection order-independent: whether objects are created before or after this call, they all receive a valid IInput pointer.
-
-        */
-
-
-        scene.forEachObject([this](GameObject* obj) {
-            if (obj) obj->setInput(input_);
-        });
-
-        /*
-
-            NEW: hand the input to the Scene once. From here on, every GameObject
-            created through scene.createGameObject() gets it injected automatically,
-            so behaviours can read input with gameObject()->getInput().
+        // Initial scene creation stays here; the first real load is requested below.
+        Scene* scene = World::instance().createScene("bootstrap");
+        if (!scene) return;
         
-        */
 
-        scene.setInput(input_);
+        aurora::SceneManager::loadScene("bootstrap");   // records request
+        aurora::SceneManager::processPendingSceneLoad(); // apply once at startup
 
 
+        RenderSystem renderSystem;
 
-        RenderSystem renderSystem;   // stateless; reused every frame
-            
-        /* 
-        
-            Cap the frame delta: after a breakpoint or a stalled frame an unbounded dt makes behaviors teleport. Clamping here keeps the simulation sane.
-        */
-        constexpr float kMaxDt = 0.25f;   // 250 ms
-
-        /*
-            FIXED timestep: physics always advances by exactly this amount. 1/120 s = constant, framerate independent. To simulate faster/slower, change this value, NOT the number of steps.
-            
-        */
+        constexpr float kMaxDt   = 0.25f;
         constexpr float kFixedDt = 1.0f / 120.0f;
-
-            
-        // Real time accumulated since the last fixed step. Fractional time that
-        // does not fill a whole step stays here for the next frame.
         float accumulator = 0.0f;
 
         bool running = true;
-
-        // Edge-detection state: remembers whether Escape was down on the previous
-        // frame. isKeyDown() stays true while the key is HELD, so without this the
-        // toggle would flip many times per second. We only act on the false->true
-        // transition (the moment the key is just pressed).
         bool escapeWasDown = false;
 
         while (running) {
 
-            running = renderer_->pumpEvents(*input_);
+            IInput* _input = World::instance().getInput();
+            running = renderer_->pumpEvents(*_input);
             
             // ---- DEBUG TOGGLE (edge-triggered, single flip) ----------------
-            const bool escapeDown = input_->isKeyDown(Key::Escape);
+            const bool escapeDown = _input->isKeyDown(Key::Escape);
 
             if (escapeDown && !escapeWasDown) {
-                // Single inversion: read current value, flip it, store it once.
-                // NOT two if-statements — those re-evaluate the value after the
-                // first setter runs and cancel each other out (always ends ON).
                 aurora::World::instance().setDebugModeOn(!aurora::World::instance().getDebugModeOn());
-
                 if (!aurora::World::instance().getDebugModeOn()){
-
                     std::printf("[runtime -> log ] debug mode off \n");
-
                 } else { 
-                    
                     std::printf("[runtime -> log ] debug mode on \n");
-
                 }
             }
 
             escapeWasDown = escapeDown;
         // -------------------------------------------------------
 
+        
+            const auto& scenes = World::instance().getScenes();
+            
+            // Safety net (C): every scene has the current input injected.
+            for (const auto& s : scenes) s->setInput(_input);
+
             // Real time elapsed since the previous frame, clamped.
             float frameDelta = clock_.tick();
+
             if (frameDelta > kMaxDt) frameDelta = kMaxDt;
 
             /* 
@@ -128,34 +106,44 @@ namespace aurora {
             */
 
             accumulator += frameDelta;
+
             while (accumulator >= kFixedDt) {
-                scene.fixedUpdate(kFixedDt);
+                for (const auto& s : scenes) s->fixedUpdate(kFixedDt);
                 accumulator -= kFixedDt;
             }
 
-            // Here, remove/destroyed each game obj with destroy== true
-            scene.flushDestroyRequests();     
 
-            // ---- PER-FRAME PHASE: input, gameplay decisions, state that follows
-            //      real time. Runs exactly once. ----
+            // ---- DESTROY SWEEP: ALL scenes ----
+            for (const auto& s : scenes) s->flushDestroyRequests(); 
+
+            /***********************************************************************
+
+                SAFE POINT #2: apply any level load requested during the previous
+                update/event/collision dispatch. Doing it here means gameplay code
+                never has to worry about WHEN calling loadScene is safe.
+
+            ***********************************************************************/
+            aurora::SceneManager::processPendingSceneLoad();
+
+            // ---- PER-FRAME PHASE: ALL scenes (E) ----
             time_.beginFrame(frameDelta, /*paused=*/false);
-            scene.update(time_.delta());
+            for (const auto& s : scenes) s->update(time_.delta());
 
-            // ---- RENDER ----
+            // ---- RENDER: ALL scenes (E) ----
             renderer_->beginFrame();
             renderer_->clear(Color{ 0, 0, 0, 255 });
 
-
-
-            renderSystem.draw(scene, *renderer_, *resources_);
+            for (const auto& s : scenes) renderSystem.draw(s.get(), *renderer_, *resources_);
 
             // ---- conditional render for colliders and other stuff 
-            if (aurora::World::instance().getDebugModeOn()) renderSystem.drawColliders(scene, *renderer_);
+            if (aurora::World::instance().getDebugModeOn()) {
+                for (const auto& s : scenes) renderSystem.drawColliders(s.get(), *renderer_);
+            }
 
             // -- frame end
             renderer_->endFrame();
             }
-        }
+    }
 
 
 } // namespace aurora

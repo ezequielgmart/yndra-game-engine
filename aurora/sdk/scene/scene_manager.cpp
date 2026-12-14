@@ -25,13 +25,21 @@ namespace aurora {
 
 namespace {
 
-// Single place that maps a JSON `data` object onto a concrete component.
-// It is called right AFTER the component exists (created via the registry),
-// so onInit() has already run and every setter is valid.
-//
-// Why a switch on typeid and not a generic reflection layer: the engine has no
-// reflection, and this keeps the mapping explicit, compile-checked and local.
-// Adding a new JSON-drivable component = adding ONE branch here.
+    bool        s_has_pending      = false;
+    bool        s_pending_additive = false;
+    std::string s_pending_key;
+
+/*******************************************************************************
+
+Single place that maps a JSON `data` object onto a concrete component.
+It is called right AFTER the component exists (created via the registry),
+so onInit() has already run and every setter is valid.
+
+Why a switch on typeid and not a generic reflection layer: the engine has no
+reflection, and this keeps the mapping explicit, compile-checked and local.
+Adding a new JSON-drivable component = adding ONE branch here.
+
+*******************************************************************************/
 void applyComponentData(Component& component, const nlohmann::json& data,
                         const std::string& entity_id) {
     // Defensive: a component without `data` is valid (pure marker components
@@ -208,26 +216,69 @@ nlohmann::json deserializeLevel(const std::vector<uint8_t>& bytes,
     }
 }
 
-
+// PUBLIC: just record the request. Do NOT touch the Scene here.
 bool SceneManager::loadScene(const std::string& key) {
-    // ---- 1) The target Scene comes from the World singleton ----------------
-    Scene* scene = World::instance().getLoadedScene();
-    if (!scene) {
-        std::fprintf(stderr,
-                     "[SceneManager] loadScene('%s') failed: no Scene loaded in "
-                     "World. Call World::instance().loadScene(scene) first.\n",
-                     key.c_str());
-        return false;
+    s_pending_key      = key;
+    s_pending_additive = false;   // replace mode
+    s_has_pending      = true;
+    return true;
+}
+
+bool SceneManager::loadSceneAdditive(const std::string& key) {
+    s_pending_key      = key;
+    s_pending_additive = true;    // additive mode
+    s_has_pending      = true;
+    return true;
+}
+
+bool SceneManager::hasPendingSceneLoad() {
+    return s_has_pending;
+}
+
+// Executed by Runtime at a safe point (between frames).
+bool SceneManager::processPendingSceneLoad() {
+    if (!s_has_pending) return true;    
+    s_has_pending = false;
+
+    const std::string key         = s_pending_key;
+    const bool        is_additive = s_pending_additive;
+    s_pending_key.clear();
+    s_pending_additive = false;
+
+    if (is_additive) {
+ 
+        Scene* new_scene = World::instance().loadSceneAdditive(key);
+        if (!new_scene) {
+            std::fprintf(stderr,
+                        "[SceneManager] loadSceneAdditive('%s') failed: could "
+                        "not create scene.\n", key.c_str());
+            return false;
+        }
+        return runScene(new_scene, key);
     }
 
+    // REPLACE: load into the active scene. Keep DontDestroyOnLoad objects,
+    // wipe the rest. First-ever load creates it.
+    Scene* scene = World::instance().getActiveScene();
+
+    if (!scene) {
+        scene = World::instance().createScene(key);   // first-ever load
+    } else {
+        scene->clearAllObjectsExceptDontDestroyOnLoad();
+    }
     
+    return runScene(scene, key);
+}
+
+bool SceneManager::runScene(Scene* scene, const std::string& key){ 
+
     // The ResourcesManager also comes from World (registered by Runtime)
     ResourcesManager* resources = World::instance().getResourcesManager();
     if (!resources) {
         std::fprintf(stderr,
-                     "[SceneManager] loadScene('%s') failed: no ResourcesManager "
-                     "registered in World. Construct the Runtime BEFORE loading "
-                     "a level.\n", key.c_str());
+                    "[SceneManager] loadScene('%s') failed: no ResourcesManager "
+                    "registered in World. Construct the Runtime BEFORE loading "
+                    "a level.\n", key.c_str());
         return false;
     }
 
@@ -235,9 +286,9 @@ bool SceneManager::loadScene(const std::string& key) {
     std::vector<uint8_t> bytes = resources->loadLevelBytes(key);
     if (bytes.empty()) {
         std::fprintf(stderr,
-                     "[SceneManager] loadScene('%s') failed: could not resolve "
-                     "level bytes (dev: check levels_root + key; release: no "
-                     "pack yet).\n", key.c_str());
+                    "[SceneManager] loadScene('%s') failed: could not resolve "
+                    "level bytes (dev: check levels_root + key; release: no "
+                    "pack yet).\n", key.c_str());
         return false;
     }
 
@@ -254,8 +305,8 @@ bool SceneManager::loadScene(const std::string& key) {
     // Contract: { "name": "...", "game_objects": [ ... ] }
     if (!level.contains("game_objects") || !level["game_objects"].is_array()) {
         std::fprintf(stderr,
-                     "[SceneManager] '%s' is not a valid level: expected a "
-                     "top-level 'game_objects' array.\n", key.c_str());
+                    "[SceneManager] '%s' is not a valid level: expected a "
+                    "top-level 'game_objects' array.\n", key.c_str());
         return false;
     }
     const nlohmann::json& entities = level["game_objects"];
@@ -270,6 +321,10 @@ bool SceneManager::loadScene(const std::string& key) {
 
     // std::printf("[SceneManager] Loaded %zu/%zu entities from level '%s'.\n",
     //             loaded, entities.size(), key.c_str());
-    return true;
+
+return true;
+
 }
+        
+    
 } // namespace aurora

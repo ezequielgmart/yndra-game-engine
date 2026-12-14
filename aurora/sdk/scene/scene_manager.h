@@ -24,19 +24,24 @@ class Scene;   // Forward declaration: we only take a reference.
  */
 class SceneManager {
 public:
-    SceneManager() = delete;   // Static utility: never instantiated.
+    SceneManager() = delete; 
 
-    // Reads `json_path`, parses it with the engine's JsonFileLoader and builds
-    // every entity into the Scene currently registered in World.
-    //
-    // Returns true  -> the file parsed and at least the scene was found.
-    // Returns false -> file missing / malformed / no Scene loaded in World
-    //                  (a diagnostic is printed to stderr in all cases).
-    //
-    // PRECONDITION: World::instance().loadScene(scene) was called first, and
-    // Scene::setInput() was already set, because the Scene injects the input
-    // pointer into every GameObject AT CREATION TIME.
     static bool loadScene(const std::string& key);
+    static bool loadSceneAdditive(const std::string& key);
+    
+    static bool hasPendingSceneLoad(); // Returns true if a load was requested. Used by Runtime at a safe point.
+    
+    /* 
+    
+        Consumes and executes the pending request. MUST be called only from a safe point in the loop (outside Scene::update / event dispatch).
+
+        Returns false if the load failed (bad key, no ResourcesManager, ...).
+
+    */
+    static bool processPendingSceneLoad();
+
+   private: 
+        static bool runScene(Scene* scene, const std::string& key); // runs the scene. Kept private so the "deferred" contract cannot be bypassed by accident from gameplay code.
 };
 
 } // namespace aurora

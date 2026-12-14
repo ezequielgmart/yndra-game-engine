@@ -14,8 +14,8 @@ namespace aurora {
 
     RenderSystem::~RenderSystem() = default;
 
-    void RenderSystem::draw(Scene& scene, IRenderer& renderer, ResourcesManager& resources) {
-        scene.forEachObject([&renderer, &resources](GameObject* game_object) {
+    void RenderSystem::draw(Scene* scene, IRenderer& renderer, ResourcesManager& resources) {
+        scene->forEachObject([&renderer, &resources](GameObject* game_object) {
             if (!game_object) return;
 
             SpriteRender* sprite = game_object->getComponent<SpriteRender>();
@@ -41,8 +41,8 @@ namespace aurora {
         });
     }
 
-    void RenderSystem::drawColliders(Scene& scene, IRenderer& renderer) {
-    scene.forEachObject([&renderer](GameObject* obj) {
+    void RenderSystem::drawColliders(Scene* scene, IRenderer& renderer) {
+    scene->forEachObject([&renderer](GameObject* obj) {
         if (!obj) return;
 
         Transform* t = obj->getComponent<Transform>();

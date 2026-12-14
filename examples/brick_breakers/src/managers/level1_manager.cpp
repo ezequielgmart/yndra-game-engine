@@ -4,12 +4,14 @@
 #include "src/components/brick_factory.h"
 // #include "systems/input/key.h"      
 #include "systems/input/IInput.h"  
-
+#include "world/world.h"  
+#include <iostream>
 
 
 void Level1Manager::onInit(){
 
     
+    std::cout << " Level 1 start \n";
 
     if(!getBricksFullyLoaded()){
         
@@ -19,19 +21,14 @@ void Level1Manager::onInit(){
     
  }
 
-void Level1Manager::onUpdate(float dt){
-    aurora::IInput* in = input();
-    if (!in) return;
+void Level1Manager::onUpdate(float /*dt*/){
 
-
-
-    // Nothing to build here anymore.
-    // (Keep input polling / other per-frame logic if you need it later.)
-    (void)dt;
 }
 
 
 void Level1Manager::buildBrickGrid(){
+    
+    aurora::Scene* scene = aurora::World::instance().findSceneByName("level_1");
 
     // Context/decisions: layout belongs to the LEVEL.
     const int   columns       = 8;
@@ -48,7 +45,7 @@ void Level1Manager::buildBrickGrid(){
         for (int c = 0; c < columns; ++c) {
             const float x = originX + c * stepX;
             const float y = originY + r * stepY;
-            if (brickBreakers::createBrick(x, y)) ++created;
+            if (brickBreakers::createBrick(scene, x, y)) ++created;
         }
 
     }

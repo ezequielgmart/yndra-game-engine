@@ -1,6 +1,6 @@
 #include "runtime/runtime.h"
 #include "scene/scene.h"
-#include "scene/scene_manager.h"     // <-- NEW: aurora::SceneManager
+// #include "scene/scene_manager.h"     // <-- NEW: aurora::SceneManager
 
 // ------ systems ---------------------
 #include "systems/render/SDLRenderer.h"
@@ -15,6 +15,7 @@
 int main(int argc, char* argv[]) {
     (void)argc; (void)argv;
 
+    // TOOD: move w/h to config or project.json file
     const int WIDTH = 800, HEIGHT = 600;
 
     aurora::World::instance().setDisplay( WIDTH, HEIGHT);
@@ -24,8 +25,6 @@ int main(int argc, char* argv[]) {
         return 1;
 
     aurora::SDLInput input;
-    aurora::Scene scene;
-    aurora::World::instance().loadScene(scene); // load an empty scene 
 
     // (TODO: this should came from a config.json/project.json file with all of the project settings and config) 
     aurora::World::instance().setAssetsRoot(
@@ -40,20 +39,25 @@ int main(int argc, char* argv[]) {
     //    an asset-root resolution step exists.
     
 
-    aurora::Runtime runtime{/* IRenderer* */ &renderer, /* IInput* */ &input};
+    aurora::Runtime runtime{/* IRenderer* */ &renderer};
     
-    scene.setInput(&input);        // <--  inject BEFORE creating objects
+    
+    aurora::World::instance().setInput(&input); // <--  inject BEFORE creating objects
 
-    if (runtime.resources()) {
-        aurora::SceneManager::loadScene("level_1");
-    } else {
-        // No renderer -> no ResourcesManager -> can't resolve level bytes.
-        std::fprintf(stderr, "[main] No ResourcesManager; level not loaded.\n");
-    }
+
+    // scene.setInput(&input);        
+
+
+    // if (runtime.resources()) {
+    //     aurora::SceneManager::loadScene("level_1");
+    // } else {
+    //     // No renderer -> no ResourcesManager -> can't resolve level bytes.
+    //     std::fprintf(stderr, "[main] No ResourcesManager; level not loaded.\n");
+    // }
 
 
     // brick_breakers::buildLevel1(scene);         // <-- now every GameObject gets the input
-    runtime.run(scene);
+    runtime.run();
 
     renderer.shutdown();
     return 0;

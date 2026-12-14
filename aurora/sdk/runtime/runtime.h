@@ -7,8 +7,6 @@
 
 namespace aurora {
     class IRenderer;   // now aurora::IRenderer
-    class IInput;
-    class Scene;
 
     class ResourcesManager;   // NEW: forward declaration
 
@@ -16,9 +14,9 @@ namespace aurora {
     // render, present. It knows NOTHING about brick_breakers.
     class Runtime {
     public:
-        Runtime(IRenderer* renderer, IInput* input);
+        Runtime(IRenderer* renderer);
         ~Runtime();
-        void run(Scene& scene);   // blocks until the user quits
+        void run();   // blocks until the user quits
 
 
         /*
@@ -34,7 +32,6 @@ namespace aurora {
 
     private:
         IRenderer* renderer_;
-        IInput*    input_;
         // Owns the texture loader/cache. Built from *renderer_ so it can upload
         // textures through the abstract interface. Declared AFTER renderer_ so
         // it is destroyed FIRST (unique_ptr destroys in reverse order), which

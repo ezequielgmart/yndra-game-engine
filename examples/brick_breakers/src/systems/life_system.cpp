@@ -4,7 +4,7 @@
 #include "world/event_bus.h"
 #include "src/events/game_events.h"
 #include "scene/scene.h"
-
+#include "scene/scene_manager.h"
 #include "components/registry/component_registry.h"
 
 #include "game_objects/game_object.h"     // GameObject::getComponent
@@ -25,7 +25,7 @@ BallMotor* LifesSystem::resolveBallMotor() {
     // Already resolved and still valid -> reuse it.
     if (ball_motor_) return ball_motor_;
 
-    aurora::Scene* scene = aurora::World::instance().getLoadedScene();
+    aurora::Scene* scene = aurora::World::instance().findSceneByName("level_1");
 
     if (!scene) return nullptr;
 
@@ -38,44 +38,25 @@ BallMotor* LifesSystem::resolveBallMotor() {
 
 void LifesSystem::onInit() {
     auto& bus = aurora::EventBus::instance();
-
-
-    // NOTE: we intentionally DO NOT resolve the ball here. At this point the
-    // ball GameObject has not been created yet. It is resolved lazily in the
-    // handler below via resolveBallMotor().
-
-    // Subscribe and KEEP the returned token. Without keeping it, the handler
-    // could never be removed and would dangle if `this` is destroyed.
-    // We cast away `e`'s unused-ness by reading nothing: the event payload is
-    // ignored because the system already owns its own life count.
-    // If you prefer the payload as source of truth, use `e.remainingLives`.
-    ball_lost_token_ = bus.subscribe<brick_breakers::BallLostEvent>(
+       ball_lost_token_ = bus.subscribe<brick_breakers::BallLostEvent>(
         [this](const brick_breakers::BallLostEvent& /*e*/) {
-            // Runs synchronously inside publish().
-            // Do NOT destroy GameObjects here; set a flag instead.
-
-            
-
             int remainingLifes = getLifesRemaining();
 
-            if (remainingLifes > 0) {
-
-                remainingLifes -= 1;
-                setLifesRemaining(remainingLifes);
-
-                
-                // direct call to the ball motor (the Unity pattern).
-                // resolveBallMotor() finds it on first loss; the ball exists by now.
-                if (BallMotor* motor = resolveBallMotor()) {
-                    motor->resetToAttached();
-                }
-
+            if (remainingLifes <= 0) {
+                // Announce the game-over. LifesSystem knows NOTHING about levels;
+                // the GameManager listens and decides what to load next.
+                // Publishing is safe: the GameManager only sets an internal flag.
+                aurora::EventBus::instance().publish(brick_breakers::PlayerDiedEvent{});
+                return;
             }
-            
-            // TODO: At 0 lives: no reset. Add game-over handling here later.
+
+            remainingLifes -= 1;
+            setLifesRemaining(remainingLifes);
+            if (BallMotor* motor = resolveBallMotor()) {
+                motor->resetToAttached();
+            }
             printf("ball out of bounds: %d\n ", remainingLifes);
         });
-
     subscribed_to_ball_lost_ = true;
 }
 
@@ -90,7 +71,13 @@ LifesSystem::~LifesSystem() {
 }
 
 // Mark the parameters as intentionally unused so -Wextra stays silent.
-void LifesSystem::onUpdate(float /*dt*/) { }
+void LifesSystem::onUpdate(float /*dt*/) { 
+    if (getLifesRemaining() <= 0) {
+        aurora::EventBus::instance().publish(brick_breakers::PlayerDiedEvent{});
+        return;
+    }
+
+}
 
 void LifesSystem::onCollisionEnter(aurora::Component& /*other*/) { }
 

@@ -85,8 +85,10 @@ class IInput;   //  forward declaration; we only store/forward a pointer.
             // rebuilding a level. Equivalent to Unity's SceneManager destroying the scene.
             void clearAllObjects();
             
-        private: 
+            
+            void clearAllObjectsExceptDontDestroyOnLoad();
 
+        private: 
         
             std::string name_;
 

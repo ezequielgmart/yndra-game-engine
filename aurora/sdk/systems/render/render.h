@@ -37,11 +37,11 @@ namespace aurora {
 
             // Draws every renderable object in `scene` using `renderer`.
             // Call once per frame, between the backend's begin/end frame.
-            void draw(Scene& scene, IRenderer& renderer, ResourcesManager& resources);
+            void draw(Scene* scene, IRenderer& renderer, ResourcesManager& resources);
 
 
             // NEW: draws the collider shapes on top of sprites (debug only).
             // red by default, matching the legacy behavior.
-            void drawColliders(Scene& scene, IRenderer& renderer);
+            void drawColliders(Scene* scene, IRenderer& renderer);
     }; 
 }

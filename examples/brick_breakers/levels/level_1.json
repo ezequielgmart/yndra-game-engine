@@ -2,6 +2,17 @@
   "name": "level1",
   "game_objects": [
     {
+    "entity_id": "game-manager",
+    "components": [
+      
+      {
+        "type": "Transform",
+        "data": { "x": -100.0, "y": -100.0, "rotation": 0.0, "scale": 1.0 }
+      } 
+    ]
+  },
+    {
+
       "entity_id": "level_manager-1",
       "components": [
         {

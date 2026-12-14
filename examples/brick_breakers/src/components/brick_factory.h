@@ -1,6 +1,6 @@
 #pragma once
 
-namespace aurora { class GameObject; }   // forward declaration: only a pointer is used here
+namespace aurora { class GameObject; class Scene; }   // forward declaration: only a pointer is used here
 
 namespace brickBreakers {
 
@@ -10,6 +10,6 @@ namespace brickBreakers {
     inline constexpr float kBrickHeight = 30.0f;
 
     // Builds ONE brick at (x, y). Returns the Scene-owned object, or nullptr.
-    aurora::GameObject* createBrick(float x, float y);
+    aurora::GameObject* createBrick(aurora::Scene* scene, float x, float y);
 
 }
