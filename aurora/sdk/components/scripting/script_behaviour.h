@@ -48,6 +48,10 @@ public:
     // True if the Python instance was created successfully.
     bool isLoaded() const { return py_instance_.ptr() != nullptr; }
 
+    bool hasScript() const { return !script_name_.empty(); }
+    const std::string& getScriptName() const { return script_name_; }
+    std::string getTypeName() const override;
+
     // --- The 9 frozen hooks (forwarded to Python; no-op if not loaded) ---
     void onInit() override;
     void onEnable() override;
@@ -89,6 +93,7 @@ private:
     // Attempts an attribute lookup on the instance. Returns py::none() when the
     // attribute is missing, so callers can just `if (slot.ptr() != nullptr) {...}`.
     static py::object fetchMethod(py::object& instance, const char* name);
+      std::string script_name_;
 };
 
 } // namespace aurora

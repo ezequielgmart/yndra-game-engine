@@ -9,34 +9,6 @@
 
 namespace aurora {
 
-namespace {
-
-/*
-  snakeToPascal
-  -------------
-  "ball_motor" -> "BallMotor". Used to derive the Python class name from the
-  module name (the confirmed convention). Preserves an already-Pascal name.
-*/
-std::string snakeToPascal(const std::string& snake) {
-    std::string out;
-    out.reserve(snake.size());
-    bool upperNext = true;
-    for (char c : snake) {
-        if (c == '_' || c == '-' || c == '.') {
-            upperNext = true;
-            continue;
-        }
-        if (upperNext) {
-            out.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
-            upperNext = false;
-        } else {
-            out.push_back(c);
-        }
-    }
-    return out;
-}
-
-} // namespace
 
 /*
   fetchMethod
@@ -72,31 +44,30 @@ void ScriptBehaviour::cacheCallable(py::object& slot, const char* methodName, py
 }
 
 void ScriptBehaviour::loadScript(const std::string& name) {
-    // Idempotency: if already loaded, do not re-import (current design: one
-    // script per component instance; re-loading is out of scope for Step 5).
+    // Idempotency: if already loaded, do not re-import.
     if (isLoaded()) {
         return;
     }
 
+    // Record the bound name BEFORE the import attempt so hasScript()/getTypeName()
+    // are meaningful even if the import fails (the factory still knows what it
+    // was supposed to load, which makes diagnostics clearer).
+    script_name_ = name;
+
     try {
         // 1) Import the module by name (sys.path contains the scripts dir).
+        //    Convention: file stem == module name == Python class name, all in
+        //    PascalCase ("BallMotor.py" -> module BallMotor -> class BallMotor).
         py::module_ module = py::module_::import(name.c_str());
 
-        // 2) Resolve the class: snake_case -> PascalCase (confirmed convention).
-        const std::string className = snakeToPascal(name);
-        py::object cls = module.attr(className.c_str());
+        // 2) Resolve the class: same name as the module, no transformation.
+        py::object cls = module.attr(name.c_str());
 
         // 3) Instantiate it. Convention: scripts use a no-arg constructor and
         //    read their data from `self.game_object`.
         py_instance_ = cls();
 
         // 4) inject the owner GameObject ONCE.
-        //    We wrap the raw pointer into a py::object. The Step 7 bindings will
-        //    make GameObject a real pybind11 class; until then, getOwner() is
-        //    exposed as-is via the bindings (a raw pointer).
-        //    NOTE: lifetime is owned by the Scene; the Python object only borrows
-        //    it. A dangling pointer is possible if the owner is destroyed before
-        //    the script; scripts must not keep references beyond their lifetime.
         py_instance_.attr("game_object") = py::cast(getOwner());
 
         // 5) Cache callables. If the script doesn't define a hook, the slot is
@@ -111,24 +82,13 @@ void ScriptBehaviour::loadScript(const std::string& name) {
         cacheCallable(py_on_trigger_enter_, "on_trigger_enter",  py_instance_);
         cacheCallable(py_on_trigger_exit_,  "on_trigger_exit",   py_instance_);
 
-        /* 
-        
-            6) The Python on_init is called ONCE, immediately after creation.   onEnable is handled by the pipeline (called via GameObject::addComponent   after onInit), so we do NOT call on_enable() here.
-
-        */
-
+        // 6) The Python on_init is called ONCE, immediately after creation.
         if (py_on_init_.ptr() != nullptr) {
             py_on_init_();
         }
 
-        /* 
-         7) Also run the Python on_enable once, so the script lifecycle matches
-          the C++ contract for a freshly added component. Needed because the
-          pipeline's own onEnable() runs BEFORE loadScript() (addComponent ->
-          onInit -> onEnable all happen before applyComponentData), so without
-          this the Python on_enable would be silently skipped at startup.
-        */
-      
+        // 7) Also run the Python on_enable once, so the script lifecycle matches
+        //    the C++ contract for a freshly added component.
         if (py_on_enable_.ptr() != nullptr) {
             py_on_enable_();
         }
@@ -137,7 +97,6 @@ void ScriptBehaviour::loadScript(const std::string& name) {
         std::fprintf(stderr, "[ScriptBehaviour] Python error while loading '%s': %s\n",
                      name.c_str(), e.what());
         py_instance_ = py::object();
-        // Reset callables on failure so forwards stay no-op.
         py_on_init_ = py_on_enable_ = py_on_disable_ = py_on_destroy_ = py::object();
         py_on_update_ = py_on_fixed_update_ = py_on_collision_enter_ = py::object();
         py_on_trigger_enter_ = py_on_trigger_exit_ = py::object();
@@ -147,6 +106,9 @@ void ScriptBehaviour::loadScript(const std::string& name) {
     }
 }
 
+std::string ScriptBehaviour::getTypeName() const {
+    return script_name_.empty() ? std::string("ScriptBehaviour") : script_name_;
+}
 // ---------------------------------------------------------------------------
 // Hook forwarding.
 // Every forward calls `if (slot.ptr() != nullptr)` first: if the script did

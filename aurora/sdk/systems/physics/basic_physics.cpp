@@ -176,8 +176,8 @@ namespace aurora {
                 if (!obj) return;
                 Transform* transform = obj->getComponent<Transform>();
                 if (!transform) return;
-                Collider* collider = obj->findComponent<BoxCollider>();
-                if (!collider) collider = obj->findComponent<CircleCollider>();
+                Collider* collider = obj->getComponent<BoxCollider>();
+                if (!collider) collider = obj->getComponent<CircleCollider>();
                 if (!collider) return;
                 Body2D* body = obj->getComponent<Body2D>();
                 bodies.push_back(Body{ transform, collider, body });

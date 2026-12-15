@@ -23,6 +23,9 @@
 #include <cstdio>
 #include <string>
 #include <string_view>
+#include <mutex>
+#include <vector>
+#include <memory>
 
 namespace aurora {
 
@@ -31,6 +34,45 @@ namespace {
     bool        s_has_pending      = false;
     bool        s_pending_additive = false;
     std::string s_pending_key;
+
+    /*******************************************************************************
+
+One-time registration of every Python script as a component FACTORY.
+
+Called once from runScene(): the registry is process-wide, so re-registering
+on every scene load would only produce duplicate-name warnings.
+
+Why here and not in Runtime: SceneManager is the piece that owns the "component
+type name -> factory" contract for scenes. ResourcesManager stays responsible
+for discovery (where scripts live + their names); SceneManager turns those
+names into registry entries.
+
+Each script is registered with unique = false so a GameObject may hold SEVERAL
+scripts. The factory creates a ScriptBehaviour and immediately binds the
+script, so by the time applyComponentData runs, the component already has a
+live Python instance.
+
+*******************************************************************************/
+void registerPythonScripts(ResourcesManager& resources) {
+    static std::once_flag once;
+
+    std::call_once(once, [&resources]() {
+        const std::vector<std::string> names = resources.getScriptNames();
+        for (const std::string& name : names) {
+            ComponentRegistry::instance().registerFactory(
+                name,
+                typeid(ScriptBehaviour),
+                [name](GameObject* owner) -> std::unique_ptr<Component> {
+                    // Build the bridge and bind the script in ONE step: the
+                    // scene pipeline never has to call loadScript() itself.
+                    auto sb = std::make_unique<ScriptBehaviour>(owner);
+                    sb->loadScript(name);
+                    return sb;
+                },
+                /*unique=*/false);   // repeatable: many scripts per entity
+        }
+    });
+}
 
 /*******************************************************************************
 
@@ -50,20 +92,15 @@ void applyComponentData(Component& component, const nlohmann::json& data,
     (void)owner_name;
 
      // --- Py scripting
-    if (auto* sb = dynamic_cast<ScriptBehaviour*>(&component)) {
-        // `data` carries the script name. Accept both a bare string
-        // ({"type":"python","data":"ball_motor"}) and an object with an explicit
-        // field ({"type":"python","data":{"script":"ball_motor"}}).
-        if (data.is_string()) {
-            sb->loadScript(data.get<std::string>());
-        } else if (data.is_object() && data.contains("script") && data["script"].is_string()) {
-            sb->loadScript(data["script"].get<std::string>());
-        } else {
-            std::fprintf(stderr,
-                "[scene_manager] 'python' component needs a script name in `data` (string or {script: ...})\n");
+    if (dynamic_cast<ScriptBehaviour*>(&component)) {
+            if (!data.is_object() && !data.is_null()) {
+                std::fprintf(stderr,
+                    "[scene_manager] Entity '%s': a script component expects an "
+                    "object (or empty) `data` block; ignoring the given value.\n",
+                    owner_name.c_str());
+            }
+            return;
         }
-        return;
-    }
 
     // Defensive: a component without `data` is valid (pure marker components
     // such as PaddleController need no configuration). NOTE: this guard must
@@ -313,6 +350,8 @@ bool SceneManager::runScene(Scene* scene, const std::string& key){
                     "a level.\n", key.c_str());
         return false;
     }
+
+    registerPythonScripts(*resources);
 
     // ---- 3) Resolve the LOGICAL key to RAW BYTES (mode-aware) --------------
     std::vector<uint8_t> bytes = resources->loadLevelBytes(key);

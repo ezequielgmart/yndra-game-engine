@@ -33,6 +33,8 @@ namespace aurora {
         std::vector<uint8_t> loadLevelBytes(const std::string& key);
         std::vector<uint8_t> loadProjectBytes(); // returns bytes, NOT a parsed tree; parsing is the caller's job.
         bool loadEventRegistry();
+
+        std::vector<std::string> getScriptNames();
         //  Frees every cached texture (call during shutdown, BEFORE the renderer is destroyed).
         void clear();
 

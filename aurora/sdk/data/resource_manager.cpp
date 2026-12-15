@@ -5,6 +5,25 @@
 #include <nlohmann/json.hpp>
 #include <cstdio>
 #include <vector>
+#include <string>
+
+/*
+directory enumeration WITHOUT std::filesystem. MinGW's
+ libstdc++ fails to link std::filesystem::path's UTF-8/UTF-16 codecvt helpers
+ (undefined reference to std::__codecvt_utf8_utf16_base<wchar_t>::...), the
+ same MinGW quirk already documented in python_engine.cpp. We use the Win32
+ directory API directly, which avoids pulling that template in.
+
+*/
+#ifdef _WIN32
+  #ifndef WIN32_LEAN_AND_MEAN
+    #define WIN32_LEAN_AND_MEAN
+  #endif
+  #ifndef NOMINMAX
+    #define NOMINMAX
+  #endif
+  #include <windows.h>
+#endif
 
 namespace aurora {
 
@@ -67,24 +86,67 @@ namespace aurora {
     }
 
     std::vector<uint8_t> ResourcesManager::readFileToBuffer(const std::string& path) {
-        // Open in binary mode so no newline translation corrupts the image.
-        std::FILE* f = std::fopen(path.c_str(), "rb");
-        if (!f) return {};
+            // Open in binary mode so no newline translation corrupts the image.
+            std::FILE* f = std::fopen(path.c_str(), "rb");
+            if (!f) return {};
 
-        // Seek to the end to get the size, then rewind.
-        std::fseek(f, 0, SEEK_END);
-        const long size = std::ftell(f);
-        std::fseek(f, 0, SEEK_SET);
-        if (size <= 0) { std::fclose(f); return {}; }
+            // Seek to the end to get the size, then rewind.
+            std::fseek(f, 0, SEEK_END);
+            const long size = std::ftell(f);
+            std::fseek(f, 0, SEEK_SET);
+            if (size <= 0) { std::fclose(f); return {}; }
 
-        std::vector<uint8_t> buffer(static_cast<std::size_t>(size));
-        const std::size_t read = std::fread(buffer.data(), 1, buffer.size(), f);
-        std::fclose(f);
+            std::vector<uint8_t> buffer(static_cast<std::size_t>(size));
+            const std::size_t read = std::fread(buffer.data(), 1, buffer.size(), f);
+            std::fclose(f);
 
-        if (read != buffer.size()) return {};   // partial read = failure
-        return buffer;
-    }
+            if (read != buffer.size()) return {};   // partial read = failure
+            return buffer;
+        }
 
+        
+        std::vector<std::string> ResourcesManager::getScriptNames() {
+            std::vector<std::string> names;
+
+            if (!World::instance().getDevMode()) {
+                return names;   // TODO(pack)
+            }
+
+            std::string dir = World::instance().getAssetsRoot();
+            if (!dir.empty() && dir.back() != '/') dir += '/';
+            dir += "scripts";
+
+    #ifdef _WIN32
+            const std::string pattern = dir + "/*.py";
+            WIN32_FIND_DATAA findData;
+            HANDLE hFind = FindFirstFileA(pattern.c_str(), &findData);
+            if (hFind == INVALID_HANDLE_VALUE) {
+                std::fprintf(stderr,
+                            "[ResourcesManager] Scripts directory not found or empty: %s\n",
+                            dir.c_str());
+                return names;
+            }
+
+            do {
+                if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+                std::string fileName = findData.cFileName;
+                const std::string ext = ".py";
+                if (fileName.size() <= ext.size() ||
+                    fileName.compare(fileName.size() - ext.size(), ext.size(), ext) != 0) {
+                    continue;
+                }
+                names.push_back(fileName.substr(0, fileName.size() - ext.size()));
+            } while (FindNextFileA(hFind, &findData));
+
+            FindClose(hFind);
+    #else
+            std::fprintf(stderr,
+                        "[ResourcesManager] getScriptNames: non-Windows enumeration "
+                        "not implemented.\n");
+    #endif
+
+            return names;
+        }
     
     std::vector<uint8_t> ResourcesManager::loadLevelBytes(const std::string& key) {
         // Same shape as loadTexture(): resolve raw bytes by mode, share the

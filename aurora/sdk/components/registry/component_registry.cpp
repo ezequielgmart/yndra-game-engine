@@ -11,25 +11,28 @@ namespace aurora {
 std::vector<std::string> ComponentRegistry::getRegisteredNames() const {
     std::vector<std::string> names;
     names.reserve(factories_.size());
-    for (const auto& [name, factory] : factories_) {
+    for (const auto& [name, entry] : factories_) {    
         names.push_back(name);
     }
     return names;
 }
 
 ComponentRegistry& ComponentRegistry::instance() {
-    // Function-local static: created on first use, thread-safe in C++11+.
     static ComponentRegistry registry;
     return registry;
 }
-
 void ComponentRegistry::registerFactory(const std::string& name,
                                         const std::type_info& type,
-                                        Factory factory) {
-    // Keep the first registration and warn on duplicates. Two .cpp files
-    // registering the same name is almost always a copy/paste mistake, so we
-    // surface it instead of letting the last one win silently.
-    auto [it, inserted] = factories_.try_emplace(name, std::move(factory));
+                                        Factory factory,
+                                        bool unique) {   
+    /*
+       build the Entry before try_emplace so the unique flag is stored
+      together with the factory. try_emplace only moves when the key is new,
+      so on a duplicate the existing entry (and its unique flag) is kept.
+    */
+    Entry newEntry{ std::move(factory), unique };
+
+    auto [it, inserted] = factories_.try_emplace(name, std::move(newEntry));
     if (!inserted) {
         std::fprintf(stderr,
                      "[ComponentRegistry] Duplicate component name '%s' ignored "
@@ -38,8 +41,8 @@ void ComponentRegistry::registerFactory(const std::string& name,
         return;   // do not overwrite the reverse index for the first owner
     }
 
-    // Reverse index: the registration macro is the single source of truth for
-    // a component's name, so store type -> name once here.
+    // Reverse index: the registration is the single source of truth for a
+    // component's name, so store type -> name once here.
     namesByType_[std::type_index(type)] = name;
 }
 
@@ -49,17 +52,25 @@ std::unique_ptr<Component> ComponentRegistry::create(const std::string& name,
     if (it == factories_.end()) {
         return nullptr;   // unknown name: caller decides how to react
     }
-    return it->second(owner);
+    //  the factory now lives inside Entry.
+    return it->second.factory(owner);
 }
 
 bool ComponentRegistry::has(const std::string& name) const {
     return factories_.find(name) != factories_.end();
 }
 
+bool ComponentRegistry::isUnique(const std::string& name) const {
+    // unknown name -> conservative "unique" so the caller keeps the
+    // historical reject-duplicates behavior. Registered entry -> its flag.
+    auto it = factories_.find(name);
+    if (it == factories_.end()) {
+        return true;
+    }
+    return it->second.unique;
+}
+
 const std::string* ComponentRegistry::getTypeName(const std::type_info& type) const {
-    // Look up the concrete type in the reverse index. Returns nullptr when the
-    // type was never registered (e.g. a component class that is only ever
-    // created through addComponent<T>() and never through the macro).
     auto it = namesByType_.find(std::type_index(type));
     return (it == namesByType_.end()) ? nullptr : &it->second;
 }

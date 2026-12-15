@@ -1,28 +1,21 @@
 #include "game_object.h"
 #include "components/component_base.h"
-#include "components/registry/component_registry.h"   // ComponentRegistry
-#include <cstdio>                            // std::fprintf, std::stderr
-#include <typeindex>                         // std::type_index
-#include <typeinfo>                          // typeid
+#include "components/registry/component_registry.h"   
+#include <cstdio>                            
+#include <typeindex>                         
+#include <typeinfo>                         
 
 namespace aurora { 
 
-    
-    /* 
-
-    name is taken by value then moved into the member: the caller decides whether to copy or move in, and we avoid an extra copy here.
-
-    */ 
     GameObject::GameObject(int id, std::string name)
         : id(id), name(std::move(name)) {}
 
-    /* 
-
-    Defined here (not = default in the header) because this is where Component is
-    fully known, letting unique_ptr<Component> invoke the correct derived destructor.
-
-    */
-    GameObject::~GameObject() = default;
+    GameObject::~GameObject() {
+        for (Component* comp : components_) {
+            delete comp; 
+        }
+        components_.clear();
+    }
 
     int GameObject::getId() const {
         return id;
@@ -33,25 +26,22 @@ namespace aurora {
     }
 
     void GameObject::fixedUpdate(float fixedDt) {
-        for (auto& entry : components) {
-           
-            if (!entry.second->isEnabled()) continue;
-            entry.second->onFixedUpdate(fixedDt);  // virtual dispatch -> physics
+        for (Component* comp : components_) {
+            if (!comp || !comp->isEnabled()) continue; // guard against nullptr too
+            comp->onFixedUpdate(fixedDt);              // virtual dispatch -> physics
         }
     }
 
     void GameObject::update(float dt) {
-       
-        for (auto& entry : components) {
+        for (Component* comp : components_) {
             // Disabled components are skipped entirely (no onUpdate).
-            if (!entry.second->isEnabled()) continue;
-            entry.second->onUpdate(dt);
+            if (!comp || !comp->isEnabled()) continue;
+            comp->onUpdate(dt);
         }
     }
 
+
     Component* GameObject::addComponent(const std::string& name) {
-        // Ask the registry for a fresh instance. The registry injects `this`
-        // as the owner, mirroring the addComponent<T> template contract.
         std::unique_ptr<Component> component =
             ComponentRegistry::instance().create(name, this);
 
@@ -59,31 +49,56 @@ namespace aurora {
             std::fprintf(stderr,
                          "[GameObject] Unknown component '%s' requested on '%s'.\n",
                          name.c_str(), this->name.c_str());
-            return nullptr;   // nothing to adopt
+            return nullptr;
         }
 
-        // Take a raw observer pointer before moving ownership into the map.
         Component* raw = component.get();
+        const bool isUnique = ComponentRegistry::instance().isUnique(name);
 
-        // Key by the CONCRETE type, exactly like the template overload, so the
-        // one-component-per-type rule holds regardless of how it was created.
-        components[std::type_index(typeid(*raw))] = std::move(component);
+        if (isUnique) {
+            /*
+             for a UNIQUE type that already exists (typically
+              Transform, which Scene::createGameObject always pre-adds), do NOT
+              reject the incoming instance. Instead, return the EXISTING
+              component so the caller (applyComponentData) can overwrite its
+              values with the JSON data. The incoming instance is freed by the
+              unique_ptr going out of scope.
 
-        // Lifecycle: fully constructed and owned now -> onInit() once.
+              This restores the pre-step-1 behavior where a JSON-declared
+              Transform merged into the mandatory one created by the scene,
+              and makes `{ "type": "Transform", data: {x, y, ...} }` work again
+              without changing the scene format or making Transform repeatable.
+            */
+            const std::type_index newType(typeid(*raw));
+            for (Component* existing : components_) {
+                if (existing && std::type_index(typeid(*existing)) == newType) {
+                    // Do NOT reject; return the existing one so data is applied to it.
+                    // NOTE: `component` (unique_ptr) frees the discarded instance here.
+                    return existing;
+                }
+            }
+        }
+        // If !isUnique (repeatable): no duplicate check, append as new.
+        // If isUnique and no duplicate found: append the new one.
+
+        components_.push_back(raw);
+        component.release(); // ownership now belongs to this GameObject
+
+        // Lifecycle: fully constructed and owned now -> onInit() once, then onEnable().
         raw->onInit();
-
         raw->onEnable();
 
         return raw;
     }
 
     void GameObject::notifyDestroy() {
-        // Walk every component and run its destroy hook exactly once.
-        for (auto& entry : components) {
-            if (entry.second) {
-                entry.second->onDestroy();
+    
+        for (Component* comp : components_) {
+            if (comp) {
+                comp->onDestroy();
             }
         }
     }
+
 
 }

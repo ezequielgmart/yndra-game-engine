@@ -4,11 +4,13 @@ __pycache__/
 .pyc
 .npm/
 
+
 # Build output
 dist/
 build/
 out/
 help/ 
+legacy_src/ 
 
 # Environment / secrets
 .env

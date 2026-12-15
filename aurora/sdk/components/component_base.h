@@ -32,7 +32,7 @@ namespace aurora {
             virtual void onTriggerEnter(Component& other);
             virtual void onTriggerExit(Component& other);
 
-            std::string getTypeName() const;
+            virtual std::string getTypeName() const;
 
             // getters/setters
             void setEnabled(bool value);

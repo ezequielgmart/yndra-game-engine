@@ -114,7 +114,4 @@ nombre de componente (p.ej. `{ "type": "BallMotorPy" }`).
 4. ~~Embeber intérprete y binding~~ ✅
 5. Seguir con E sin romper el binding
 
-**Estado actual:** A, B (salvo geometría de colliders) y C están **cerrados y
-validados end-to-end** (bola sigue al paddle, `Space` dispara, sin errores).
-Lo siguiente concreto es **Step 10 (bindear geometría genérica de colliders)** y
-luego validar **D** (reload aditivo + fugas de referencias).
+**Estado actual:** Todos los puntos A al D estan completos y validados. 

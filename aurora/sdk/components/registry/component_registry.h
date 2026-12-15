@@ -4,9 +4,9 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
-#include <typeindex>  
-#include <typeinfo> 
-#include <vector> 
+#include <typeindex>
+#include <typeinfo>
+#include <vector>
 
 namespace aurora {
 
@@ -23,42 +23,34 @@ class GameObject;
 
   This is the piece that lets game code self-register: the developer drops a
   .cpp in examples/<game>/code/, adds ONE macro line, and never touches
-  main.cpp or the Runtime again. build.py already compiles every .cpp under
-  that folder, so the registration runs before main().
+  main.cpp or the Runtime again.
 
-  Why a function-local singleton (not a global variable):
-    - Avoids the classic "static initialization order fiasco": every call to
-      instance() returns a fully-constructed registry, no matter who calls it
-      first.
- 
-
-  Factory signature matches GameObject::addComponent<T>(): the owner GameObject*
-  is ALWAYS injected by the caller (the GameObject itself), never by game code.
+    each registration carries a `unique` flag.
+    - unique == true  (default): the type may appear at most once per GameObject.
+    - unique == false           : the type is repeatable (e.g. Python
+      ScriptBehaviours), so a GameObject may hold several instances.
+    The flag travels with the registration entry, so no code needs to
+    special-case any name or language.
 */
 class ComponentRegistry {
 public:
-    // Builds a fresh component bound to `owner`. Returns nullptr if the name
-    // is not registered.
+
     using Factory = std::function<std::unique_ptr<Component>(GameObject* owner)>;
 
-    // Returns the one global registry.
     static ComponentRegistry& instance();
 
-    // Registers `factory` under `name`. If `name` is already taken, the
-    // existing factory is kept and a warning is printed once (safer than a
-    // silent override that could hide duplicate names across files).
     void registerFactory(const std::string& name,
                          const std::type_info& type,
-                         Factory factory);
-
+                         Factory factory,
+                         bool unique = true);   
 
     std::vector<std::string> getRegisteredNames() const;
-    // Creates the component registered under `name`, or nullptr if absent.
-    // Caller owns the returned unique_ptr (typically moved into a GameObject).
+
     std::unique_ptr<Component> create(const std::string& name, GameObject* owner) const;
 
-    // True if a factory is registered for `name`.
     bool has(const std::string& name) const;
+
+    bool isUnique(const std::string& name) const;
 
     // No copy/move: it is a process-wide singleton.
     ComponentRegistry(const ComponentRegistry&) = delete;
@@ -69,8 +61,13 @@ public:
 private:
     ComponentRegistry() = default;
 
-    std::unordered_map<std::string, Factory> factories_;
-        std::unordered_map<std::type_index, std::string> namesByType_;
+    struct Entry {
+        Factory factory;
+        bool unique = true;
+    };
+
+    std::unordered_map<std::string, Entry> factories_;
+    std::unordered_map<std::type_index, std::string> namesByType_;
 };
 
 } // namespace aurora
@@ -79,13 +76,8 @@ private:
   AURORA_REGISTER_COMPONENT("Name", Type)
   ----------------------------------------
   Self-registers `Type` in the global registry under the string "Name".
-
-  How it works: it expands into a file-scope static object whose constructor
-  registers the factory at program startup (before main()). Because build.py
-  passes every .cpp directly to the compiler/linker, the translation unit is
-  always linked, so the constructor always runs. (If the engine ever switches
-  to static .a libraries per module, those modules must be linked with
-  --whole-archive or an explicit "anchor" reference to keep this alive.)
+  Uniqueness defaults to true. The macro is unchanged; it simply
+  relies on the registerFactory default parameter.
 
   Usage, at the bottom of a component's .cpp:
 

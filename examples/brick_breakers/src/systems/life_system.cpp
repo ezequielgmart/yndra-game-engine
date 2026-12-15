@@ -8,7 +8,7 @@
 #include "components/registry/component_registry.h"
 
 #include "game_objects/game_object.h"     // GameObject::getComponent
-#include "src/components/ball_motor.h"    // concrete BallMotor (public method)
+// #include "src/components/ball_motor.h"    // concrete BallMotor (public method)
 
 /************************************
  * 
@@ -21,45 +21,45 @@
   
  */
 
-BallMotor* LifesSystem::resolveBallMotor() {
-    // Already resolved and still valid -> reuse it.
-    if (ball_motor_) return ball_motor_;
+// BallMotor* LifesSystem::resolveBallMotor() {
+//     // Already resolved and still valid -> reuse it.
+//     if (ball_motor_) return ball_motor_;
 
-    aurora::Scene* scene = aurora::World::instance().findSceneByName("level_1");
+//     aurora::Scene* scene = aurora::World::instance().findSceneByName("level_1");
 
-    if (!scene) return nullptr;
+//     if (!scene) return nullptr;
 
-    ball_ = scene->findByName("ball-1");
-    if (ball_) {
-        ball_motor_ = ball_->getComponent<BallMotor>();
-    }
-    return ball_motor_;
-}
+//     ball_ = scene->findByName("ball-1");
+//     if (ball_) {
+//         ball_motor_ = ball_->getComponent<BallMotor>();
+//     }
+//     return ball_motor_;
+// }
 
 void LifesSystem::onInit() {
-    auto& bus = aurora::EventBus::instance();
+    // auto& bus = aurora::EventBus::instance();
  
-        ball_lost_token_ = bus.subscribe( "BallLostEvent", [this](const aurora::EventBus::EventPayload& /*e*/) {
-            int remainingLifes = getLifesRemaining();
+    //     ball_lost_token_ = bus.subscribe( "BallLostEvent", [this](const aurora::EventBus::EventPayload& /*e*/) {
+    //         int remainingLifes = getLifesRemaining();
 
-            if (remainingLifes <= 0) {
-                // Announce the game-over. LifesSystem knows NOTHING about levels;
-                // the GameManager listens and decides what to load next.
-                // Empty payload -> JSON object (matches schema `{}`).
-                aurora::EventBus::instance().publish(
-                    "PlayerDiedEvent",
-                    aurora::EventBus::EventPayload::object());
-                return;
-            }
+    //         if (remainingLifes <= 0) {
+    //             // Announce the game-over. LifesSystem knows NOTHING about levels;
+    //             // the GameManager listens and decides what to load next.
+    //             // Empty payload -> JSON object (matches schema `{}`).
+    //             aurora::EventBus::instance().publish(
+    //                 "PlayerDiedEvent",
+    //                 aurora::EventBus::EventPayload::object());
+    //             return;
+    //         }
 
-            remainingLifes -= 1;
-            setLifesRemaining(remainingLifes);
-            if (BallMotor* motor = resolveBallMotor()) {
-                motor->resetToAttached();
-            }
-            printf("ball out of bounds: %d\n ", remainingLifes);
-        });
-    subscribed_to_ball_lost_ = true;
+    //         remainingLifes -= 1;
+    //         setLifesRemaining(remainingLifes);
+    //         if (BallMotor* motor = resolveBallMotor()) {
+    //             motor->resetToAttached();
+    //         }
+    //         printf("ball out of bounds: %d\n ", remainingLifes);
+    //     });
+    // subscribed_to_ball_lost_ = true;
 }
 
 
