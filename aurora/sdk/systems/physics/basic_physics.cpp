@@ -10,18 +10,15 @@
 #include "world/world.h"
 #include <vector>
 #include <cmath>
+#include <algorithm>
 
 namespace aurora { 
 
+    // Convenience alias: Body now lives in the header but is used everywhere in
+    using Body = aurora::Body;
+
     namespace { 
 
-        
-        // One entry per collidable entity, gathered once per step.
-        struct Body {
-            Transform*  transform = nullptr;   // source of truth for position
-            Collider*   collider  = nullptr;   // geometry + overlap test
-            Body2D*     body      = nullptr;   // null => STATIC (no velocity to reflect)
-        };
 
         // Small struct describing how two shapes touch.
         struct Contact {
@@ -165,132 +162,201 @@ namespace aurora {
         // namespace
     }
 
-    void BasicPhysicsSystem::step(const std::vector<Scene*>& scenes) {
-        
-        
+     void BasicPhysicsSystem::step(const std::vector<Scene*>& scenes) {
 
         if(aurora::World::instance().getDebugModeOn()) std::printf("[Physics] step, objects visited\n");
 
         // 1) Gather all collidable entities in one pass.
         std::vector<Body> bodies;
-        bodies.reserve(32);  // small scene; avoids a realloc in the common case
-
+        bodies.reserve(32);
 
         for (Scene* scene : scenes) {
-            if (!scene) continue;   // defensive: skip null scene slots
-
+            if (!scene) continue;
             scene->forEachObject([&bodies](GameObject* obj) {
                 if (!obj) return;
-
                 Transform* transform = obj->getComponent<Transform>();
                 if (!transform) return;
-
-                // SUBTYPE-AWARE lookup (PaddleCollider : BoxCollider, etc.).
-                Collider* collider = obj->findComponent<BoxCollider>();
-                if (!collider) collider = obj->findComponent<CircleCollider>();
+                Collider* collider = obj->getComponent<BoxCollider>();
+                if (!collider) collider = obj->getComponent<CircleCollider>();
                 if (!collider) return;
-
                 Body2D* body = obj->getComponent<Body2D>();
                 bodies.push_back(Body{ transform, collider, body });
             });
         }
 
-        
-        // TEMP: how many collidable bodies did we actually collect?
-        if(aurora::World::instance().getDebugModeOn()) std::printf("[Physics] collidable bodies = %zu\n", bodies.size());   // TEMP
+        if(aurora::World::instance().getDebugModeOn()) std::printf("[Physics] collidable bodies = %zu\n", bodies.size());
 
-        // 2) Test every unordered pair once (i < j). Scene is small; O(n^2) is fine.
+        // Snapshot id -> Collider* for trigger-exit resolution.
+        std::vector<std::pair<int, Collider*>> idToCollider;
+        idToCollider.reserve(bodies.size());
+        for (const Body& b : bodies) {
+            idToCollider.emplace_back(b.collider->getOwner()->getId(), b.collider);
+        }
+
+        // Trigger pairs overlapped during THIS step.
+        std::set<std::pair<int,int>> current_trigger_pairs;
+
+        // 2) Test every unordered pair once (i < j). Delegate the work per pair.
         for (std::size_t i = 0; i < bodies.size(); ++i) {
-
-            
             for (std::size_t j = i + 1; j < bodies.size(); ++j) {
-                
-                Body& a = bodies[i];
-                Body& b = bodies[j];
-
-                
-                if (a.body == nullptr && b.body == nullptr) continue;
-
-                /*
-                    Respect the layer collision matrix. If these two
-                    layers must not collide, skip the pair BEFORE overlap tests and
-                    BEFORE firing callbacks, so no resolution/notification happens.
-                    (Default: everything collides, so this passes for all pairs.)
-                */
-                if (!World::instance().layersCollide(a.collider->getLayer(),
-                                                     b.collider->getLayer())) {
-                    continue;
-                }
-                // Cheap pre-test with the colliders' own overlap method.
-                if (!a.collider->overlaps(*b.collider)) continue;
-
-                // --- O1: snapshot velocities BEFORE firing the callbacks -------
-                // A gameplay component may intentionally REPLACE the velocity in
-                // onCollisionEnter (e.g. BallMotor steering by paddle hit point).
-                // We remember the "pre" values so we can tell, after the callback,
-                // whether the gameplay side already decided the outcome.
-                const float aVxBefore = a.body ? a.body->getVelocityX() : 0.0f;
-                const float aVyBefore = a.body ? a.body->getVelocityY() : 0.0f;
-                const float bVxBefore = b.body ? b.body->getVelocityX() : 0.0f;
-                const float bVyBefore = b.body ? b.body->getVelocityY() : 0.0f;
-
-                // Notify BOTH involved colliders (Unity order: A first, then B).
-                // Game code may react here (e.g. a brick starting its death timer)
-                // but must NOT move positions: that is physics.
-                a.collider->onCollisionEnter(*b.collider);
-                b.collider->onCollisionEnter(*a.collider);
-
-                // --- O1: detect whether each side overrode its velocity --------
-                // Using an epsilon because comparing floats for exact inequality
-                // is fragile; setters assign concrete values, but a tiny guard
-                // keeps it robust against future numeric tweaks.
-                constexpr float kEps = 1e-5f;
-                const bool aOverrode = a.body &&
-                    (std::fabs(a.body->getVelocityX() - aVxBefore) > kEps ||
-                     std::fabs(a.body->getVelocityY() - aVyBefore) > kEps);
-                const bool bOverrode = b.body &&
-                    (std::fabs(b.body->getVelocityX() - bVxBefore) > kEps ||
-                     std::fabs(b.body->getVelocityY() - bVyBefore) > kEps);
-
-                // Compute geometry of the contact.
-                Contact contact;
-                if (!computeContact(a, b, contact)) continue;
-
-                // 3) Resolve velocity + position.
-                //    Normal points A -> B. Whoever is dynamic gets reflected and
-                //    pushed out; a static one (body == null) never moves.
-                //
-                //    IMPORTANT (Paso 4B / O1): if a side overrode its velocity in
-                //    the callback, we SKIP its reflection -> the callback "wins".
-                //    Position push-out is ALWAYS applied so bodies never stay
-                //    overlapped, regardless of who decided the velocity.
-                if (a.body && !a.body->isKinematic()) {
-                    if (!aOverrode) {
-                        float vx = a.body->getVelocityX();
-                        float vy = a.body->getVelocityY();
-                        reflect(vx, vy, contact.nx, contact.ny);   // push A opposite to B
-                        a.body->setVelocity(vx, vy);
-                    }
-                    // Move A away from B: opposite of the A->B normal (always).
-                    a.transform->setPosition(
-                        a.transform->getX() - contact.nx * contact.penetration,
-                        a.transform->getY() - contact.ny * contact.penetration);
-                }
-
-                if (b.body && !b.body->isKinematic()) {
-                    if (!bOverrode) {
-                        float vx = b.body->getVelocityX();
-                        float vy = b.body->getVelocityY();
-                        reflect(vx, vy, -contact.nx, -contact.ny); // B moves away from A
-                        b.body->setVelocity(vx, vy);
-                    }
-                    // Move B away from A: along the A->B normal (always).
-                    b.transform->setPosition(
-                        b.transform->getX() + contact.nx * contact.penetration,
-                        b.transform->getY() + contact.ny * contact.penetration);
-                }
+                resolvePair(bodies[i], bodies[j], current_trigger_pairs);
             }
         }
 
-}
+        // 3) Fire exits for separated trigger pairs + persist the new set.
+        resolveTriggerExits(idToCollider, std::move(current_trigger_pairs));
+    }
+
+    /*
+    
+   
+    */
+
+    /*
+        findColliderById
+        ----------------
+        Returns the Collider* whose owner GameObject id matches `id`, or
+        nullptr if that body is not part of this step's snapshot. Used when
+        resolving onTriggerExit: by the time we detect a pair disappeared, we
+        still need both colliders to fire the callback on each side.
+    */
+    Collider* findColliderById(const std::vector<Body>& bodies, int id) {
+        for (const Body& b : bodies) {
+            if (b.collider && b.collider->getOwner() &&
+                b.collider->getOwner()->getId() == id) {
+                return b.collider;
+            }
+        }
+        return nullptr;
+    }
+
+    void BasicPhysicsSystem::resolvePair(Body& a, Body& b,
+                                         std::set<std::pair<int,int>>& current) {
+        // --- cheap filters first -------------------------------------------
+        if (a.body == nullptr && b.body == nullptr) return;
+
+        /*
+            Respect the layer collision matrix. If these two layers must not
+            collide, skip BEFORE overlap tests and BEFORE firing callbacks.
+        */
+        if (!World::instance().layersCollide(a.collider->getLayer(),
+                                             b.collider->getLayer())) {
+            return;
+        }
+        // Geometry pre-test.
+        if (!a.collider->overlaps(*b.collider)) return;
+
+        // ===== TRIGGER PAIR: overlap WITHOUT resolution ====================
+        if (a.collider->isTrigger() || b.collider->isTrigger()) {
+            handleTriggerPair(*a.collider, *b.collider, current);
+            return;
+        }
+
+        // --- O1: snapshot velocities BEFORE firing the callbacks -----------
+        const float aVxBefore = a.body ? a.body->getVelocityX() : 0.0f;
+        const float aVyBefore = a.body ? a.body->getVelocityY() : 0.0f;
+        const float bVxBefore = b.body ? b.body->getVelocityX() : 0.0f;
+        const float bVyBefore = b.body ? b.body->getVelocityY() : 0.0f;
+
+        // Notify BOTH collliders (Unity order: A first, then B).
+        a.collider->onCollisionEnter(*b.collider);
+        b.collider->onCollisionEnter(*a.collider);
+
+        // --- O1: detect whether each side overrode its velocity ------------
+        constexpr float kEps = 1e-5f;
+        const bool aOverrode = a.body &&
+            (std::fabs(a.body->getVelocityX() - aVxBefore) > kEps ||
+             std::fabs(a.body->getVelocityY() - aVyBefore) > kEps);
+        const bool bOverrode = b.body &&
+            (std::fabs(b.body->getVelocityX() - bVxBefore) > kEps ||
+             std::fabs(b.body->getVelocityY() - bVyBefore) > kEps);
+
+        // Contact geometry.
+        Contact contact;
+        if (!computeContact(a, b, contact)) return;
+
+        // 3) Resolve velocity + position (unchanged logic).
+        if (a.body && !a.body->isKinematic()) {
+            if (!aOverrode) {
+                float vx = a.body->getVelocityX();
+                float vy = a.body->getVelocityY();
+                reflect(vx, vy, contact.nx, contact.ny);
+                a.body->setVelocity(vx, vy);
+            }
+            a.transform->setPosition(
+                a.transform->getX() - contact.nx * contact.penetration,
+                a.transform->getY() - contact.ny * contact.penetration);
+        }
+
+        if (b.body && !b.body->isKinematic()) {
+            if (!bOverrode) {
+                float vx = b.body->getVelocityX();
+                float vy = b.body->getVelocityY();
+                reflect(vx, vy, -contact.nx, -contact.ny);
+                b.body->setVelocity(vx, vy);
+            }
+            b.transform->setPosition(
+                b.transform->getX() + contact.nx * contact.penetration,
+                b.transform->getY() + contact.ny * contact.penetration);
+        }
+    }
+
+        void BasicPhysicsSystem::handleTriggerPair(Collider& a, Collider& b,
+                                              std::set<std::pair<int,int>>& current) {
+        // Owner ids are required to key the pair; bail out safely if missing.
+        if (!a.getOwner() || !b.getOwner()) return;
+
+        const int idA = a.getOwner()->getId();
+        const int idB = b.getOwner()->getId();
+
+        // Normalize the key so (A,B) and (B,A) map to the same entry.
+        const std::pair<int,int> key = (idA < idB)
+            ? std::make_pair(idA, idB)
+            : std::make_pair(idB, idA);
+
+        // This pair overlaps in the current step -> remember it.
+        current.insert(key);
+
+        // Only fire enter callbacks the FIRST step this pair is seen.
+        const bool isNew = active_trigger_pairs_.find(key) == active_trigger_pairs_.end();
+        if (isNew) {
+            // Unity-style order: inform both sides, A first then B.
+            // Convention: a->onTriggerEnter(b) means "this collider entered the other".
+            a.onTriggerEnter(b);
+            b.onTriggerEnter(a);
+        }
+    }
+
+    void BasicPhysicsSystem::resolveTriggerExits(
+        const std::vector<std::pair<int, Collider*>>& idToCollider,
+        std::set<std::pair<int,int>>&& current) {
+
+        // Build a temporary vector<Body>-like lookup is not needed: we already
+        // have id -> Collider*. Search a helper lambda for readability.
+        auto lookup = [&idToCollider](int id) -> Collider* {
+            for (const auto& [cid, col] : idToCollider) {
+                if (cid == id) return col;
+            }
+            return nullptr;
+        };
+
+        // Pairs that were active before but are NOT active now => exit.
+        for (const auto& key : active_trigger_pairs_) {
+            if (current.find(key) != current.end()) continue;   // still overlapping
+
+            Collider* ca = lookup(key.first);
+            Collider* cb = lookup(key.second);
+
+            // A collider may be gone (destroyed) this step: skip missing sides.
+            if (ca && cb) {
+                ca->onTriggerExit(*cb);
+                cb->onTriggerExit(*ca);
+            }
+        }
+
+        // Persist the current set for the next step's enter/exit detection.
+        active_trigger_pairs_ = std::move(current);
+    }
+
+        // end the namespace
 }

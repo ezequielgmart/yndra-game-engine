@@ -7,6 +7,11 @@
 #include "components/colliders/layer.h" 
 #include "scene/scene.h" 
 
+/*
+    FROZEN SCENE QUERIES (Python bridge relies on these signatures):
+    getScenes(), getActiveScene(), findSceneByName(const std::string&),
+    createGameObject(Scene*, const std::string&, float, float)
+*/
 
 namespace aurora {
 
@@ -67,6 +72,7 @@ namespace aurora {
         void setDisplay(int width, int height); 
         void setAssetsRoot(const std::string& root); 
         void setLevelsRoot(const std::string& root);  
+        void setProjectConfigRoot(const std::string& root);  
         void setInput(IInput* input) { _input = input; }
         void setResourcesManager(ResourcesManager* resources);     
         void clearDebugConsole(); 
@@ -83,6 +89,7 @@ namespace aurora {
         std::vector<int> getDisplay() const;
         const std::string& getAssetsRoot() const;  
         const std::string& getLevelsRoot() const; 
+        const std::string& getProjectConfigRoot() const; 
         ResourcesManager* getResourcesManager() const;    
 
 
@@ -99,6 +106,7 @@ namespace aurora {
         std::vector<int> display = {0, 0};
         std::string assets_root = "assets";
         std::string levels_root = "levels";
+        std::string project_config_root = "config";
         ResourcesManager* _resources = nullptr;  // borrowed (Runtime-owned)
         
         // Bitmask per layer: bit b set in mask_[a] <=> a collides with b.

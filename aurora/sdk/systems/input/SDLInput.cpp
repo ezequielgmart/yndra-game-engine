@@ -1,10 +1,22 @@
 #include "SDLInput.h"
+#include <algorithm>   
 
 namespace aurora {
 
+
     // Map an SDL physical key position to an engine key.
-    // Using scancodes (not keycodes) keeps controls layout-independent:
-    // "the key on the left" means the same thing on any keyboard language.
+    // Using scancodes (not keycodes) keeps controls layout-independent.
+    //
+    // NOTE: SDL_Scancode has ~230 enumerators and the engine only maps ~80 of
+    // them; the rest intentionally fall to `default: Key::Unknown`. That is
+    // expected, so we silence GCC's -Wswitch for THIS function only (otherwise
+    // the build prints 200+ "enumeration value ... not handled" lines).
+
+    #if defined(__GNUC__)
+    #  pragma GCC diagnostic push
+    #  pragma GCC diagnostic ignored "-Wswitch"
+    #endif
+    
     Key SDLInput::toEngineKey(SDL_Scancode scancode) {
         switch (scancode) {
 
@@ -92,7 +104,11 @@ namespace aurora {
         // ─── No mapped yet ─────────
         default: return Key::Unknown;
     }
-}
+    }
+
+    #if defined(__GNUC__)
+    #  pragma GCC diagnostic pop
+    #endif
 
     // O(1): direct array read. Guard Unknown (index 0) so an untracked key
     // can never report "down".
@@ -101,28 +117,39 @@ namespace aurora {
         return keys_[static_cast<size_t>(key)];
     }
 
-    // Mark a key as held.
     void SDLInput::onKeyDown(Key key) {
         if (key == Key::Unknown) return;
         keys_[static_cast<size_t>(key)] = true;
     }
 
-    // Clear the held state for a released key.
     void SDLInput::onKeyUp(Key key) {
         if (key == Key::Unknown) return;
         keys_[static_cast<size_t>(key)] = false;
+    }
+
+    // Releases every key. Keys live in a raw C array (bool keys_[kKeyCount]),
+    // so we std::fill it (not .fill()). Resets the whole state to "up".
+    void SDLInput::clearAllKeys() {
+        std::fill(keys_, keys_ + kKeyCount, false);
     }
 
     // Route a raw SDL event here. The event pump (SDLRenderer) calls this for
     // every KEYDOWN/KEYUP so all key-state bookkeeping stays inside this backend.
     void SDLInput::handleSDLEvent(const SDL_Event& event) {
         if (event.type == SDL_KEYDOWN) {
-            // Ignore OS auto-repeat so a held key doesn't re-trigger "pressed"
-            // logic (state stays true anyway, but this keeps semantics clean).
+            // Ignore OS auto-repeat so a held key doesn't re-trigger "pressed".
             if (event.key.repeat) return;
             onKeyDown(toEngineKey(event.key.keysym.scancode));
         } else if (event.type == SDL_KEYUP) {
             onKeyUp(toEngineKey(event.key.keysym.scancode));
+        } else if (event.type == SDL_WINDOWEVENT) {
+            // When the window loses focus, SDL may swallow the KEYUP of keys
+            // that were held at that moment (typical after Alt+Tab). Without
+            // clearing, such a key stays "down" forever and would fire a false
+            // edge later ("P pressed" with no key touched).
+            if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+                clearAllKeys();
+            }
         }
     }
 

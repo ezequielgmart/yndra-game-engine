@@ -36,23 +36,19 @@ namespace aurora {
         return raw;
     }
 
+
     void Scene::flushDestroyRequests() {
-    // Two-phase removal: we cannot erase from gameObjects_ while iterating it.
-    // Use std::remove_if on the owning vector: it keeps the relative order of
-    // the surviving unique_ptrs and destroys the rest when the tail is erased.
-    //
-    // NOTE: unique_ptr's destructor is what actually runs ~GameObject, which is
-    // where each Component's destructor (and the RAII unsubscribe) executes.
-    gameObjects_.erase(
-        std::remove_if(gameObjects_.begin(), gameObjects_.end(),
-            [](const std::unique_ptr<GameObject>& obj) {
-                // Defensive: a null slot should also be pruned.
-                if (!obj) return true;
-                return obj->isDestroyRequested();
-            }),
-        gameObjects_.end()
-    );
-}
+        // Remove every GameObject whose destroy was requested. Notify BEFORE
+        // erasing so onDestroy() runs while the object is still fully alive.
+        for (auto it = gameObjects_.begin(); it != gameObjects_.end(); ) {
+            if ((*it) && (*it)->isDestroyRequested()) {
+                (*it)->notifyDestroy();           
+                it = gameObjects_.erase(it);     
+            } else {
+                ++it;
+            }
+        }
+    }
 
     /*
     
@@ -67,9 +63,9 @@ namespace aurora {
         return nullptr;
     }
 
-    GameObject* Scene::findByName(std::string name) const {
+    GameObject* Scene::findByName(const std::string& name) const {
         for (const auto& obj : gameObjects_) {
-            if (obj->getName() == name) return obj.get();
+            if (obj && obj->getName() == name) return obj.get();
         }
         return nullptr;
     }
@@ -89,14 +85,9 @@ namespace aurora {
         }
     }
 
-    /* 
-        // Mirror of update(), but for the fixed-timestep phase.
-    // GameObject::fixedUpdate fans fixedDt out to every component's onFixedUpdate.
-    
-    */
 
     void Scene::fixedUpdate(float fixedDt) {
-        // Phase 1: every Body2D integrates velocity -> Transform.
+        //  every Body2D integrates velocity -> Transform.
         for (const auto& obj : gameObjects_) {
             obj->fixedUpdate(fixedDt);
         }
@@ -104,9 +95,10 @@ namespace aurora {
     }
 
     void Scene::clearAllObjects() {
-        // unique_ptr destructors run here -> each GameObject deletes its components.
-        // DO NOT reset nextId_: IDs are contractual and monotonic, documenting that
-        // even after a restart an id is never reused (prevents stale-handle bugs).
+        // Immediate full wipe. Notify each object first, then release them all.
+        for (auto& obj : gameObjects_) {
+            if (obj) obj->notifyDestroy();        
+        }
         gameObjects_.clear();
     }
 
@@ -121,18 +113,15 @@ namespace aurora {
     }
 
     void Scene::clearAllObjectsExceptDontDestroyOnLoad() {
-        // Two-phase removal, identical pattern to flushDestroyRequests:
-        // std::remove_if keeps the surviving unique_ptrs in order and the tail erase
-        // destroys the rest (running ~GameObject -> ~Component of the removed ones).
-        gameObjects_.erase(
-            std::remove_if(gameObjects_.begin(), gameObjects_.end(),
-                [](const std::unique_ptr<GameObject>& obj) {
-                    if (!obj) return true;                       // prune null slots
-                    return !obj->isPerpetual();          // keep persistent
-                }),
-            gameObjects_.end()
-        );
-        // NOTE: nextId_ is intentionally NOT reset (monotonic ids are contractual).
+        // Wipe everything EXCEPT perpetual objects (DontDestroyOnLoad). Perpetual objects are NOT destroyed -> do NOT notify them.
+        for (auto it = gameObjects_.begin(); it != gameObjects_.end(); ) {
+            if (*it && !(*it)->isPerpetual()) {
+                (*it)->notifyDestroy();           // NEW: fire onDestroy() once
+                it = gameObjects_.erase(it);
+            } else {
+                ++it;
+            }
+        }
     }
  /*  namespace aurora */
 }

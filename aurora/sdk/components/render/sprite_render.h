@@ -38,6 +38,8 @@ namespace aurora {
             void setHeight(float value);
             float getWidth()  const { return width_; }
             float getHeight() const { return height_; } 
+            
+
 
         private: 
 

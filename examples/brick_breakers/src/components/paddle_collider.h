@@ -24,4 +24,5 @@
 class PaddleCollider : public aurora::BoxCollider {
 public:
     using aurora::BoxCollider::BoxCollider;   // inherit ctor(GameObject*, float, float)
+    
 };

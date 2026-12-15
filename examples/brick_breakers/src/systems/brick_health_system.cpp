@@ -23,19 +23,25 @@
 void BrickHealthSystem::onInit() {
     auto& bus = aurora::EventBus::instance();
 
-    // Subscribe and KEEP the token so ~BrickHealthSystem() can unsubscribe.
-    brick_was_hit_token_ = bus.subscribe<brick_breakers::BrickHitEvent>(
-    [this](const brick_breakers::BrickHitEvent& e) {
-        // THE FILTER: the bus notifies every subscriber. Ignore events that
-        // are not addressed to MY brick. Without this, one hit damages the
-        // whole grid.
-        if (e.brick != getOwner()) return;
+    // Subscribe by event NAME and KEEP the token so ~BrickHealthSystem() can
+    // unsubscribe. The payload carries the brick's GameObject id (JSON integer),
+    // so we compare against our owner's id instead of a raw pointer.
+    brick_was_hit_token_ = bus.subscribe(
+        "BrickHitEvent",
+        [this](const aurora::EventBus::EventPayload& e) {
+            // THE FILTER: the bus notifies every subscriber. Ignore events that
+            // are not addressed to MY brick. Without this, one hit damages the
+            // whole grid.
+            // Guard the field type defensively: payload must be an integer id.
+            if (!e.contains("brick") || !e.at("brick").is_number_integer()) return;
+            const int brickId = e.at("brick").get<int>();
+            if (brickId != getOwner()->getId()) return;
 
-        if (hit_points_ > 0) --hit_points_;
-        brick_was_hit_ = true;
-        if (hit_points_ == 0) getOwner()->requestDestroy();
-    });
-    
+            if (hit_points_ > 0) --hit_points_;
+            brick_was_hit_ = true;
+            if (hit_points_ == 0) getOwner()->requestDestroy();
+        });
+
     subscribed_brick_was_hit_ = true;
 }
 
@@ -50,10 +56,9 @@ void BrickHealthSystem::onCollisionEnter(aurora::Component& /*other*/) {
 
 BrickHealthSystem::~BrickHealthSystem() {
     // Unsubscribe before `this` disappears, otherwise the bus keeps a handler
-    // capturing a dangling pointer. unsubscribe<T>() is a no-op if missing.
+    // capturing a dangling pointer. unsubscribe is a no-op if the token is missing.
     if (subscribed_brick_was_hit_) {
-        aurora::EventBus::instance()
-            .unsubscribe<brick_breakers::BrickHitEvent>(brick_was_hit_token_);
+        aurora::EventBus::instance().unsubscribe("BrickHitEvent", brick_was_hit_token_);
         subscribed_brick_was_hit_ = false;
     }
 }

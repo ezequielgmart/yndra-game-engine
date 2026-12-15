@@ -12,5 +12,10 @@ namespace aurora {
     void Transform::setRotation(float rotation) { this->rotation = rotation; }
     void Transform::setScale(float scale) { this->scale = scale; }
 
+    // Paired getter for setPosition(): returns the current (x, y) by value.
+    std::pair<float,float> Transform::getPosition() const {
+        return { x, y };
+    }
+    
 AURORA_REGISTER_COMPONENT("Transform", Transform)
 }

@@ -31,7 +31,10 @@ namespace aurora {
         */
        
         std::vector<uint8_t> loadLevelBytes(const std::string& key);
+        std::vector<uint8_t> loadProjectBytes(); // returns bytes, NOT a parsed tree; parsing is the caller's job.
+        bool loadEventRegistry();
 
+        std::vector<std::string> getScriptNames();
         //  Frees every cached texture (call during shutdown, BEFORE the renderer is destroyed).
         void clear();
 
@@ -42,8 +45,9 @@ namespace aurora {
         // This is the ONLY place the engine assumes an on-disk layout.
         static std::string devPathFor(const std::string& key);
         
-        // DEV convention for levels: <levelsRoot>/<key>[.json].
-        static std::string devLevelPathFor(const std::string& key);
+        
+        static std::string devLevelPathFor(const std::string& key); // DEV convention for levels: <levelsRoot>/<key>[.json].
+        static std::string devProjectPathFor(); // DEV convention for the project definition: <projectRoot>/project.json.
 
         // Reads an entire file into memory (DEV mode path). Produces the same
         // std::vector<uint8_t> that pack.extract() will produce in release,

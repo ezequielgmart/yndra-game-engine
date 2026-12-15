@@ -1,4 +1,6 @@
 #include "component_base.h"
+#include "components/registry/component_registry.h" 
+#include <typeinfo>   
 
 namespace aurora {
 
@@ -6,18 +8,32 @@ Component::Component(GameObject* owner)
     : owner_(owner) {
     // owner is expected to be non-null: GameObject::addComponent injects `this`.
 }
-
-// Default, no-op hooks. Components that need per-frame behavior override these;
-// the rest keep the empty base implementation. Defining them here (not inline in
-// the header) keeps the vtable anchored in exactly one translation unit.
+ 
 void Component::onInit() {}
 
+void Component::onDestroy() {}
+void Component::onEnable() {}
+void Component::onDisable() {}
 void Component::onUpdate(float dt) {}
-
 void Component::onFixedUpdate(float fixedDt) {}
+void Component::onCollisionEnter(Component& /*other*/) {}   
+void Component::onTriggerEnter(Component& /*other*/) {}
+void Component::onTriggerExit(Component& /*other*/) {}
 
-// Default: no reaction. Only components that want to react override this.
-// Kept out-of-line (like onUpdate) so the vtable stays anchored in one TU.
-void Component::onCollisionEnter(Component& /*other*/) {}
+
+std::string Component::getTypeName() const {
+    // Dynamic type of THIS object (not the static Component type), so a
+    // PaddleCollider reports "PaddleCollider", not "BoxCollider".
+    const std::string* name =
+        ComponentRegistry::instance().getTypeName(typeid(*this));
+    return name ? *name : std::string("Component");
+}
+
+void Component::setEnabled(bool value) {
+    if (enabled_ == value) return;   // no change -> no hook
+    enabled_ = value;
+    if (enabled_) onEnable();
+    else          onDisable();
+}
 
 } // namespace aurora
