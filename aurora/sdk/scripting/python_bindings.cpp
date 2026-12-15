@@ -259,10 +259,13 @@ PYBIND11_EMBEDDED_MODULE(aurora, m) {
         .def("get_body2d", [](aurora::GameObject& go) {
             return go.getComponent<aurora::Body2D>();
         }, py::return_value_policy::reference)
-        .def("request_destroy", &aurora::GameObject::requestDestroy)    
+        .def("request_destroy", &aurora::GameObject::requestDestroy) 
+        .def("dont_destroy_on_load", &aurora::GameObject::dontDestroyOnLoad)
+        .def("is_perpetual",         &aurora::GameObject::isPerpetual)   
         .def("get_box_collider", [](aurora::GameObject& go) {
             return go.getComponent<aurora::BoxCollider>();
         }, py::return_value_policy::reference)
+        // Mark this entity as persistent across scene reloads (no-op if already set).
         .def("get_circle_collider", [](aurora::GameObject& go) {
             return go.getComponent<aurora::CircleCollider>();
         }, py::return_value_policy::reference);
