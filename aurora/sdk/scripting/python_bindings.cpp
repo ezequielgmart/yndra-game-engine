@@ -1,23 +1,27 @@
 
+// --------------- Dependencies
 #include <pybind11/embed.h>          
 #include <pybind11/stl.h>           
 #include <cstdio>                   
 #include <string>
 
+// --------------- Components
 #include "components/component_base.h"
 #include "components/transform/transform.h"
 #include "components/body2d/body2d.h"
 #include "components/behaviour/custom_behaviour.h"
-
 #include "components/colliders/box_collider.h"
 #include "components/colliders/circle_collider.h"
+#include "components/render/sprite_render.h" 
 
+// --------------- Modules
 #include "game_objects/game_object.h"
 #include "world/event_bus.h"
 #include "world/world.h"
 #include "scene/scene.h"
 #include "scene/scene_manager.h"
 
+// ---------------- Systems
 #include "systems/input/IInput.h"   
 #include "systems/input/key.h"     
 
@@ -259,6 +263,9 @@ PYBIND11_EMBEDDED_MODULE(aurora, m) {
         .def("get_body2d", [](aurora::GameObject& go) {
             return go.getComponent<aurora::Body2D>();
         }, py::return_value_policy::reference)
+        .def("add_component", [](aurora::GameObject& go, const std::string& name) {
+            return go.addComponent(name);
+        }, py::arg("name"), py::return_value_policy::reference)
         .def("request_destroy", &aurora::GameObject::requestDestroy) 
         .def("dont_destroy_on_load", &aurora::GameObject::dontDestroyOnLoad)
         .def("is_perpetual",         &aurora::GameObject::isPerpetual)   
@@ -350,11 +357,25 @@ PYBIND11_EMBEDDED_MODULE(aurora, m) {
     // --- Colliders generic geometry
     py::class_<aurora::BoxCollider, aurora::Component>(m, "BoxCollider")
     .def("get_width",  &aurora::BoxCollider::getWidth)
-    .def("get_height", &aurora::BoxCollider::getHeight);
+    .def("get_height", &aurora::BoxCollider::getHeight)
+    .def("set_width",  &aurora::BoxCollider::setWidth)
+    .def("set_height", &aurora::BoxCollider::setHeight)
+    .def("set_size",   &aurora::BoxCollider::setSize);
 
     py::class_<aurora::CircleCollider, aurora::Component>(m, "CircleCollider")
     .def("get_radius", &aurora::CircleCollider::getRadius);
 
+    // --- SpriteRender --------------------------------------------------
+    // Configurable from Python via the setter pattern (Unity-style). The
+    // component itself is already registered in the ComponentRegistry, so
+    // `go.add_component("SpriteRender")` will call its factory.
+    py::class_<aurora::SpriteRender, aurora::Component>(m, "SpriteRender")
+        .def("set_sprite_path", &aurora::SpriteRender::setSpritePath)
+        .def("get_sprite_path", &aurora::SpriteRender::getSpritePath)
+        .def("set_width",       &aurora::SpriteRender::setWidth)
+        .def("set_height",      &aurora::SpriteRender::setHeight)
+        .def("get_width",       &aurora::SpriteRender::getWidth)
+        .def("get_height",      &aurora::SpriteRender::getHeight);
 
 
     // ---- Scene ------------------------------------------------------------

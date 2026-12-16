@@ -266,6 +266,8 @@ An entity. Obtained from a `Scene` lookup, the `World` factory, or
 | `get_body2d()` | `Body2D \| None` | The entity's `Body2D`. |
 | `get_box_collider()` | `BoxCollider \| None` | The entity's `BoxCollider`. |
 | `get_circle_collider()` | `CircleCollider \| None` | The entity's `CircleCollider`. |
+| `add_component(name)` | `Component \| None` | Creates a component by its **registered type name** (same names used in level JSON `"type"`). Configure it afterwards with the component's setters. Returns `None` if the name is unknown. |
+```
 | `request_destroy()` | `None` | **Requests** deferred destruction. Actually removed by the scene at a safe point (after the update loop). |
 | `dont_destroy_on_load()` | `None` | Marks this entity as persistent across scene reloads. Idempotent, no arguments. Once set it cannot be cleared. |
 | `is_perpetual()` | `bool` | True if the entity is flagged persistent. |
@@ -273,17 +275,19 @@ An entity. Obtained from a `Scene` lookup, the `World` factory, or
 **Example:**
 
 ```python
-go = self.game_object
-name = go.get_name()
-t = go.get_transform()
-if t is not None:
-    t.set_x(100.0)
+# Equivalent of a C++ factory (brick_factory.cpp), Unity-style:
+brick = aurora.world.create_game_object(scene, "brick", 150.0, 60.0)
 
-# Remove the entity safely (deferred)
-go.request_destroy()
+sprite = brick.add_component("SpriteRender")
+sprite.set_sprite_path("block_blue")
+sprite.set_width(66.0)
+sprite.set_height(30.0)
 
-# Or persist it across a scene reload
-go.dont_destroy_on_load()
+col = brick.add_component("BoxCollider")
+col.set_width(66.0)
+col.set_height(30.0)
+
+brick.add_component("BrickHealthSystem")   # registered in the game library
 ```
 
 ```md
@@ -368,6 +372,8 @@ AABB geometry (full extents, **not** half-extents). Center = owner's `Transform`
 |---|---|---|
 | `get_width()` | `float` | Full width. |
 | `get_height()` | `float` | Full height. |
+| `set_width(w)` / `set_height(h)` | `None` | Set one dimension (full extents). |
+| `set_size(w, h)` | `None` | Set both dimensions at once. |
 
 **Example** (from `BallMotor.py` bounce math):
 
@@ -375,6 +381,28 @@ AABB geometry (full extents, **not** half-extents). Center = owner's `Transform`
 box = other.get_box_collider()
 if box is not None:
     half_w = box.get_width() * 0.5
+```
+
+---
+
+### 3.11.b `SpriteRender`
+
+Draws a sprite centered on the owner's `Transform`. Width/height are the full
+extents (same convention as `BoxCollider`).
+
+| Method | Returns | Notes |
+|---|---|---|
+| `set_sprite_path(key)` / `get_sprite_path()` | `None` / `str` | Logical texture key (e.g. `"block_blue"`). |
+| `set_width(w)` / `get_width()` | `None` / `float` | Full width. |
+| `set_height(h)` / `get_height()` | `None` / `float` | Full height. |
+
+**Example:**
+
+```python
+sprite = go.add_component("SpriteRender")
+sprite.set_sprite_path("block_blue")
+sprite.set_width(66.0)
+sprite.set_height(30.0)
 ```
 
 ---
@@ -585,43 +613,7 @@ only on genuinely persistent conductors.
 
 ---
 
-## 5. Porting C++ gameplay code to Python
-
-The `brick_breakers/src` code maps to Python almost one-to-one:
-
-| C++ | Python |
-|---|---|
-| `class BallMotor : public aurora::CustomBehaviour` | `class BallMotor(aurora.CustomBehaviour)` |
-| `onInit() / onUpdate(dt) / onCollisionEnter(other)` | `on_init / on_update(dt) / on_collision_enter(other)` |
-| `gameObject()` / `transform()` / `input()` | `self.game_object` / `self.transform()` / `aurora.world.get_input()` |
-| `getOwner()->getId()` | `self.game_object.get_id()` |
-| `World::instance().getActiveScene()` | `aurora.world.get_active_scene()` |
-| `World::instance().findSceneByName(k)` | `aurora.world.find_scene_by_name(k)` |
-| `World::instance().findSceneByName(k)->findByName(n)` | `aurora.world.find_scene_by_name(k).find_by_name(n)` |
-| `EventBus::instance().subscribe(name, handler)` | `aurora.event_bus.subscribe(name, handler)` |
-| `EventBus::instance().publish(name, payload)` | `aurora.event_bus.publish(name, payload)` |
-| `EventBus::instance().unsubscribe(name, token)` | `aurora.event_bus.unsubscribe(name, token)` |
-| `SceneManager::loadScene(k)` | `aurora.SceneManager.load_scene(k)` |
-| `go->requestDestroy()` | `go.request_destroy()` |
-| `input->isKeyDown(Key::Space)` | `inp.is_key_down(aurora.Key.Space)` |
-| `EventBus::Token token_` (member) | `self.token = ...` (attribute) |
-
-### Mapping the brick-breakers events
-
-```python
-# BrickCollider.cpp -> publish BrickHitEvent with the brick id
-aurora.event_bus.publish("BrickHitEvent", { "brick": self.game_object.get_id() })
-
-# LifesSystem.cpp -> publish PlayerDiedEvent with an empty payload
-aurora.event_bus.publish("PlayerDiedEvent", {})
-
-# BallMotor.cpp -> publish BallLostEvent with remaining lives
-aurora.event_bus.publish("BallLostEvent", { "remainingLives": self.lifes_remaining })
-```
-
----
-
-## 6. Gotchas
+## 5. Gotchas
 
 - **`self.game_object` is an attribute**, not a method (unlike C++
   `gameObject()`). Do not add `()`.
@@ -649,3 +641,15 @@ aurora.event_bus.publish("BallLostEvent", { "remainingLives": self.lifes_remaini
 - **`request_destroy()` is a no-op on a persistent entity.** If
   `is_perpetual()` is `True`, `request_destroy()` silently does nothing —
   the entity is kept.
+- **`add_component(name)` runs `on_init()` / `on_enable()` immediately.** Setting
+  properties afterwards is fine (Unity-style), but if a component's hook reads its
+  own size, the value you set after the fact is only observed from the next frame.
+- **Not every component is in the registry.** `add_component` only succeeds for
+  names registered via `AURORA_REGISTER_COMPONENT` (e.g. `"Transform"`,
+  `"Body2D"`, `"BoxCollider"`, `"CircleCollider"`, `"SpriteRender"`, and any
+  game-specific types). Unknown names return `None` and log to `stderr`.
+- **`BrickCollider` is currently a legacy C++ component** (a `BoxCollider` subtype
+  that publishes `BrickHitEvent`). For now, port the collision-trigger logic as a
+  Python `CustomBehaviour` that subscribes to `BrickHitEvent`. A proper
+  prefab/registry-based replacement is the TODO on both `brick_factory.cpp` and
+  `python_bindings.cpp`.

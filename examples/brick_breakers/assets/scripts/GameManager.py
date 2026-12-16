@@ -1,4 +1,5 @@
 """
+requirements / pseudocode
 onInit()
 
 1. [x] Set gameobj (container ) as dontDestroyOnLoad

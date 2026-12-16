@@ -30,6 +30,8 @@ public:
 
     float getWidth()  const { return width_; }
     float getHeight() const { return height_; }
+    void setWidth(float width)   { width_  = width;  }
+    void setHeight(float height) { height_ = height; }
     
     void setSize(float width, float height) { width_ = width; height_ = height; }
 
