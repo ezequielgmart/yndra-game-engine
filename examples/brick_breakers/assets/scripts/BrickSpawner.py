@@ -20,15 +20,20 @@ class BrickSpawner(aurora.CustomBehaviour):
 
             return None; 
 
-        sprite = go.add_component("SpriteRender")
+        go.add_component("SpriteRender")
 
-        sprite.set_sprite_path("block_blue")
-        sprite.set_width(BRICK_WIDTH)
-        sprite.set_height(BRICK_HEIGHT)
+        sprite = go.get_sprite_render()
 
-        collider = go.add_component("BoxCollider")
+        if sprite is not None:
+            sprite.set_sprite_path("block_blue")
+            sprite.set_width(BRICK_WIDTH)
+            sprite.set_height(BRICK_HEIGHT)
 
-        collider.set_width(BRICK_WIDTH)
-        collider.set_height(BRICK_HEIGHT)
+        go.add_component("BoxCollider")
 
+        collider = go.get_box_collider()
+        if collider is not None:
+            collider.set_width(BRICK_WIDTH)
+            collider.set_height(BRICK_HEIGHT)
+        
         # TODO: BrickHealthSystem

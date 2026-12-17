@@ -1,0 +1,4 @@
+{
+  "extraPaths": ["examples/brick_breakers/assets/scripts"],
+  "reportMissingImports": "warning"
+}

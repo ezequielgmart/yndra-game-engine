@@ -272,6 +272,9 @@ PYBIND11_EMBEDDED_MODULE(aurora, m) {
         .def("get_box_collider", [](aurora::GameObject& go) {
             return go.getComponent<aurora::BoxCollider>();
         }, py::return_value_policy::reference)
+        .def("get_sprite_render", [](aurora::GameObject& go) {
+            return go.getComponent<aurora::SpriteRender>();
+        }, py::return_value_policy::reference)
         // Mark this entity as persistent across scene reloads (no-op if already set).
         .def("get_circle_collider", [](aurora::GameObject& go) {
             return go.getComponent<aurora::CircleCollider>();

@@ -57,7 +57,8 @@
             "width": 125.0,
             "height": 10.0
           }
-        }
+        },
+        { "type": "PaddleController", "data": {} }
 
 
       ]

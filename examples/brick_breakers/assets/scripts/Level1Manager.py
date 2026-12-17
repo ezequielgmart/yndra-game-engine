@@ -3,13 +3,13 @@
 """
 
 import aurora 
-from BrickSpawner import BRICK_WIDTH, BRICK_HEIGHT, BrickSpawner
+import BrickSpawner
+from BrickSpawner import BRICK_WIDTH, BRICK_HEIGHT 
 
-BRICK_NUMBERS = 21 
 ROWS = 3
-COLS = 8 
+COLS = 10 
 SPAWNER = BrickSpawner.BrickSpawner()
-ORIGIN_X = 100 
+ORIGIN_X = 80 
 ORIGIN_Y = 60 
 
 class Level1Manager(aurora.CustomBehaviour):
