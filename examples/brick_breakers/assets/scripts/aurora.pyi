@@ -46,6 +46,17 @@ class IInput:
     def is_key_down(self, key: Key) -> bool: ...
 
 # ---------------------------------------------------------------------------
+# Input -- STATIC facade Resolves World.get_input() internally
+# and returns False when no input system is injected, so scripts never
+# null-check it: `if aurora.Input.is_key_down(aurora.Key.Left): ...`
+# ---------------------------------------------------------------------------
+class Input:
+    @staticmethod
+    def is_key_down(key: Key) -> bool: ...
+    @staticmethod
+    def is_key_up(key: Key) -> bool: ...
+
+# ---------------------------------------------------------------------------
 # SceneManager -- static-only API (C++ methods are all `static`).
 # ---------------------------------------------------------------------------
 class SceneManager:

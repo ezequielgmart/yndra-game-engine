@@ -6,6 +6,10 @@ import aurora
 import BrickSpawner
 from BrickSpawner import BRICK_WIDTH, BRICK_HEIGHT 
 
+"""
+
+
+"""
 ROWS = 3
 COLS = 10 
 SPAWNER = BrickSpawner.BrickSpawner()

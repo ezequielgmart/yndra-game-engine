@@ -23,7 +23,8 @@
 
 // ---------------- Systems
 #include "systems/input/IInput.h"   
-#include "systems/input/key.h"     
+#include "systems/input/key.h"    
+#include "systems/input/input.h" 
 
 namespace py = pybind11;
 
@@ -356,6 +357,14 @@ PYBIND11_EMBEDDED_MODULE(aurora, m) {
     // Same convenience pattern as EventBus: module-level object.
     m.attr("world") = py::cast(aurora::World::instance(),
                                py::return_value_policy::reference);
+
+    // ---- Input (STATIC facade) -------------------------------
+    // script code writes `aurora.Input.is_key_down(key)`
+    // with no IInput pointer and no null checks.
+    // All methods are static (Input has a deleted constructor), so we bind them with def_static; scripts call them straight off the class.
+    py::class_<aurora::Input>(m, "Input")
+        .def_static("is_key_down", &aurora::Input::isKeyDown)
+        .def_static("is_key_up",   &aurora::Input::isKeyUp);
 
     // --- Colliders generic geometry
     py::class_<aurora::BoxCollider, aurora::Component>(m, "BoxCollider")
