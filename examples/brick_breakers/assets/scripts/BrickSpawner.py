@@ -2,6 +2,7 @@ import aurora
 
 BRICK_WIDTH = 66.0
 BRICK_HEIGHT = 30.0
+COLLIDER_COVERAGE_PCT = 0.80
 
 # TODO: move this to a prefab obj
 class BrickSpawner(aurora.CustomBehaviour):
@@ -33,7 +34,7 @@ class BrickSpawner(aurora.CustomBehaviour):
 
         collider = go.get_box_collider()
         if collider is not None:
-            collider.set_width(BRICK_WIDTH)
-            collider.set_height(BRICK_HEIGHT)
+            collider.set_width(BRICK_WIDTH * COLLIDER_COVERAGE_PCT)
+            collider.set_height(BRICK_HEIGHT * COLLIDER_COVERAGE_PCT)
         
         # TODO: BrickHealthSystem

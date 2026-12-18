@@ -22,13 +22,16 @@ LAUNCH_SPEED = 500.0
 MAX_ANGLE =  0.52359877  # 60 degrees in radians
 LAUNCH_ANGLE = 0.30
 
+OUT_DISPLAY_Y = 700
+
 class BallMotor(aurora.CustomBehaviour):
 
-
-    # ------------------------------------------------------------------ init
     def on_init(self):
         # Resolve the paddle GameObject by name from the active scene.
         self.paddle = None
+        self.ball_is_out_of_bounds = False 
+        self.is_attached = True
+
         scene = aurora.world.get_active_scene()
         if scene is not None:
             self.paddle = scene.find_by_name("paddle-1")
@@ -55,42 +58,29 @@ class BallMotor(aurora.CustomBehaviour):
     def on_update(self, dt):
         t = self.game_object.get_transform()
 
-        # --- ATTACHED: follow the paddle horizontally -------------------------
-        if self.body is not None and self.body.is_kinematic():
-            if t is not None and self.paddle is not None:
-                paddle_t = self.paddle.get_transform()
-                if paddle_t is not None:
-                    t.set_position(paddle_t.get_x(),
-                                                t.get_y())
+        if t is None: 
+            return
+        # --- ATTACHED: follow the paddle horizontally -----------------------
+        if self.is_attached: 
+            self.follow_the_paddle(t)
 
 
         # --- Input query: Space to shoot --------------------------------------
+        if aurora.Input.is_key_down(aurora.Key.Up):
+            self.shoot_the_ball()
 
-        
-        if aurora.Input.is_key_down(aurora.Key.Space):
 
-            if self.body is not None and self.body.is_kinematic():
-                self.body.set_is_kinematic(False)
-                vx = LAUNCH_SPEED * math.sin(LAUNCH_ANGLE)
-                vy = -LAUNCH_SPEED * math.cos(LAUNCH_ANGLE)
-                self.body.set_velocity(vx, vy)
-
-        # --- Edge detect P: fire once per press ----------------------------
-        p_down = aurora.Input.is_key_down(aurora.Key.P)
-
-        if p_down and not self._prev_p and self.paddle is not None:
-            print(f"[BallMotor.py] P pressed -> request_destroy paddle "
-                  f"(id={self.paddle.get_id()})")
-            self.paddle.request_destroy()
-            self.paddle = None   # stop referencing the doomed object
-        self._prev_p = p_down
-
-        # --- Edge detect R: reload once per press --------------------------
+        # --- DEBUG: Edge detect R: reload once per press --------------------------
         r_down = aurora.Input.is_key_down(aurora.Key.R)
+
         if r_down and not self._prev_r:
             print("[BallMotor.py] R pressed -> reloading level_1")
             aurora.SceneManager.load_scene("level_1")
         self._prev_r = r_down
+
+        if not self.ball_is_out_of_bounds: 
+
+            self.ball_is_out_of_bounds_watcher(t)
 
     # ------------------------------------------------------------- lifecycle
     def on_enable(self):
@@ -134,3 +124,60 @@ class BallMotor(aurora.CustomBehaviour):
 
     def on_trigger_exit(self, other):
         pass
+
+    # --------- GAME LOGIC METHODS ------------------ 
+         
+    def reset_to_attached(self, _transform):
+        self.is_attached = True
+        self.ball_is_out_of_bounds = False
+
+        if self.paddle is not None:
+            paddle_t = self.paddle.get_transform()
+            if paddle_t is not None:
+                # Snap X AND Y back onto the paddle, so the ball is no longer
+                # off-screen and the watcher will not re-trigger next frame.
+                # Mirror the C++ "paddle_t->getY() - 16.0f" offset (ball sits on top).
+                _transform.set_position(
+                    paddle_t.get_x(),
+                    paddle_t.get_y() - 16.0
+                )
+
+        # Re-enter ATTACHED physics state: kinematic so physics ignores it,
+        # and zero velocity so it does not drift.
+        if self.body is not None:
+            self.body.set_velocity(0.0, 0.0)
+            self.body.set_is_kinematic(True)
+
+    def follow_the_paddle(self, _transform): 
+
+        if self.body is not None and self.body.is_kinematic():
+
+            if self.paddle is not None:
+
+                paddle_t = self.paddle.get_transform()
+                if paddle_t is not None:
+                    _transform.set_position(
+                        paddle_t.get_x(),
+                        _transform.get_y())        
+
+    def shoot_the_ball(self): 
+
+        if self.body is not None and self.body.is_kinematic():
+            self.body.set_is_kinematic(False)
+            vx = LAUNCH_SPEED * math.sin(LAUNCH_ANGLE)
+            vy = -LAUNCH_SPEED * math.cos(LAUNCH_ANGLE)
+            self.body.set_velocity(vx, vy)
+
+    def ball_is_out_of_bounds_watcher(self, t): 
+
+        if t.get_y() > OUT_DISPLAY_Y: 
+
+            print("Ball out of bounds")
+
+            self.ball_is_out_of_bounds = True
+
+            self.reset_to_attached(t)
+            aurora.event_bus.publish("BallLostEvent", { "remainingLives": 0 })
+
+
+
