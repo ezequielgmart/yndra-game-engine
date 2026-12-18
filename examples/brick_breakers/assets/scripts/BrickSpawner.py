@@ -2,7 +2,7 @@ import aurora
 
 BRICK_WIDTH = 66.0
 BRICK_HEIGHT = 30.0
-COLLIDER_COVERAGE_PCT = 0.80
+COLLIDER_COVERAGE_PCT = 0.9
 
 # TODO: move this to a prefab obj
 class BrickSpawner(aurora.CustomBehaviour):
@@ -22,6 +22,7 @@ class BrickSpawner(aurora.CustomBehaviour):
             return None; 
 
         go.add_component("SpriteRender")
+        go.add_component("BrickHealth")
 
         sprite = go.get_sprite_render()
 

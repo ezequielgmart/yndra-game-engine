@@ -64,24 +64,32 @@ def run():
     # so its stdout (std::cout, [main] ...) is visible HERE.
     return subprocess.run([str(EXECUTABLE)], cwd=BUILD_DIR).returncode
 
+def parse_args(argv: list[str]) -> tuple[bool, bool]:
+    """Return (do_build, do_run) based on CLI flags."""
+    do_build = "--build" in argv
+    do_run = "--run" in argv
+    return do_build, do_run
 
 def main():
-    should_run = "--run" in sys.argv[1:]
+    do_build, do_run = parse_args(sys.argv[1:])
 
-    # 1. Configure (fast if already configured)
-    if configure() != 0:
+    # No flags: show usage instead of silently building.
+    if not do_build and not do_run:
+        print(__doc__)
         return 1
 
-    # 2. Build
-    if build() != 0:
-        return 1
+    # --build only (or with --run): configure + compile.
+    if do_build:
+        if configure() != 0:
+            return 1
+        if build() != 0:
+            return 1
 
-    # 3. Run if requested
-    if should_run:
+    # --run only (or after --build): launch the existing executable.
+    if do_run:
         return run()
 
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

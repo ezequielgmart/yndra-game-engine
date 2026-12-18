@@ -18,7 +18,7 @@ Class name MUST be PascalCase for the module name: the bridge converts
 import aurora
 import math
 
-LAUNCH_SPEED = 500.0
+LAUNCH_SPEED = 400.0
 MAX_ANGLE =  0.52359877  # 60 degrees in radians
 LAUNCH_ANGLE = 0.30
 
@@ -86,17 +86,14 @@ class BallMotor(aurora.CustomBehaviour):
     def on_enable(self):
         print("[BallMotor.py] on_enable")
 
-    def on_disable(self):
-        print("[BallMotor.py] on_disable")
-
-    def on_destroy(self):
-        print(f"[BallMotor.py] on_destroy: id={self.game_object.get_id()}")
-
     # -------------------------------------------------------------- collision
     def on_collision_enter(self, other):
-        # Generic bounce: if `other` is a box, re-launch based on where the
-        # ball is relative to the box center. No game-specific type needed.
+
+        if self.paddle is None or other.get_id() != self.paddle.get_id():
+            return
+        
         box = other.get_box_collider()
+
         if box is None:
             return
         other_t = other.get_transform()
