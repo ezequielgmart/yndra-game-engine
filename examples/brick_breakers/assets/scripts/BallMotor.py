@@ -18,9 +18,14 @@ Class name MUST be PascalCase for the module name: the bridge converts
 import aurora
 import math
 
-LAUNCH_SPEED = 400.0
-MAX_ANGLE =  0.52359877  # 60 degrees in radians
+LAUNCH_SPEED = 500.0
 LAUNCH_ANGLE = 0.30
+
+MIN_BOUNCE_SPEED = 400.0
+MAX_BOUNCE_SPEED = 480.0
+MIN_UP_ANGLE = math.radians(15.0)
+MAX_UP_ANGLE = math.radians(60.0)
+SPIN_INFLUENCE = 0.35
 
 OUT_DISPLAY_Y = 700
 
@@ -84,28 +89,14 @@ class BallMotor(aurora.CustomBehaviour):
             return
         
         box = other.get_box_collider()
-
-        if box is None:
-            return
         other_t = other.get_transform()
-        if other_t is None:
-            return
 
+        if box is None or other_t is None:
+            return
         if self.body is None:
             return
-        
-        t = self.game_object.get_transform()
-        ball_x = t.get_x() if t is not None else 0.0
-        half_w = box.get_width() * 0.5
-        # offset in [-1, 1]: -1 = left edge, +1 = right edge
-        offset = max(-1.0, min(1.0, (ball_x - other_t.get_x()) / half_w))
 
-        angle = offset * MAX_ANGLE                 # radians
-        vx =  LAUNCH_SPEED * math.sin(angle)
-        vy = -LAUNCH_SPEED * math.cos(angle)       # up (negative Y)
-
-        self.body.set_is_kinematic(False)
-        self.body.set_velocity(vx, vy)
+        self._steer_after_paddle_hit(other_t, box)
 
     def on_trigger_enter(self, other):
         pass  # no triggers in level_1 at this stage
@@ -115,6 +106,47 @@ class BallMotor(aurora.CustomBehaviour):
 
     # --------- GAME LOGIC METHODS ------------------ 
          
+    def _steer_after_paddle_hit(self, paddle_t, box):
+            body = self.body
+            if body is None:
+                return
+
+            # Body2D exposes separate axis getters (get_velocity_x / get_velocity_y),
+            # NOT a combined get_velocity(). Read both and recompose locally.
+            vx = body.get_velocity_x()
+            vy = body.get_velocity_y()
+            speed = math.hypot(vx, vy)
+
+            if speed < 1.0:
+                # Degenerate velocity (e.g. right after kinematic handoff).
+                # Seed with the launch direction so we never lose the ball's heading.
+                angle = 0.0
+                speed = LAUNCH_SPEED
+            else:
+                # Angle measured from "straight up"; positive = to the right.
+                angle = math.atan2(vx, -vy)
+
+            t = self.game_object.get_transform()
+            ball_x = t.get_x() if t is not None else 0.0
+            half_w = box.get_width() * 0.5
+            offset = 0.0
+            if half_w > 0.0:
+                offset = max(-1.0, min(1.0, (ball_x - paddle_t.get_x()) / half_w))
+
+            angle += offset * MAX_UP_ANGLE * SPIN_INFLUENCE
+
+            sign_x = 1.0 if angle >= 0.0 else -1.0
+            mag = max(MIN_UP_ANGLE, min(MAX_UP_ANGLE, abs(angle)))
+            angle = sign_x * mag
+
+            speed = max(MIN_BOUNCE_SPEED, min(MAX_BOUNCE_SPEED, speed))
+            vx = speed * math.sin(angle)
+            vy = -speed * math.cos(angle)
+
+            body.set_is_kinematic(False)
+            body.set_velocity(vx, vy)
+
+
     def reset_to_attached(self, _transform):
         self.is_attached = True
         self.ball_is_out_of_bounds = False
@@ -152,6 +184,8 @@ class BallMotor(aurora.CustomBehaviour):
 
         if self.body is not None and self.body.is_kinematic():
             self.body.set_is_kinematic(False)
+            # Semantically we are no longer attached to the paddle.
+            self.is_attached = False
             vx = LAUNCH_SPEED * math.sin(LAUNCH_ANGLE)
             vy = -LAUNCH_SPEED * math.cos(LAUNCH_ANGLE)
             self.body.set_velocity(vx, vy)

@@ -5,10 +5,8 @@ class LifeSystem(aurora.CustomBehaviour):
     def on_init(self):
 
         self.lifes_remaining = 1
-
         
         self.token = aurora.event_bus.subscribe("BallLostEvent", self.lose_life)
-
 
         print(f"Life system activated. Lifes remaining ({self.lifes_remaining}) ")
 
