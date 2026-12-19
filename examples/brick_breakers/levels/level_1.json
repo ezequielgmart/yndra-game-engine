@@ -10,7 +10,8 @@
           "data": { "x": -100.0, "y": -100.0, "rotation": 0.0, "scale": 1.0 }
         },
         
-        { "type": "Level1Manager", "data": {} }
+        { "type": "Level1Manager", "data": {} },
+        { "type": "LifeSystem", "data": {} }
       ]
     },
     {

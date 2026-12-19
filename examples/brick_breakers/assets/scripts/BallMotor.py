@@ -69,15 +69,6 @@ class BallMotor(aurora.CustomBehaviour):
         if aurora.Input.is_key_down(aurora.Key.Up):
             self.shoot_the_ball()
 
-
-        # --- DEBUG: Edge detect R: reload once per press --------------------------
-        r_down = aurora.Input.is_key_down(aurora.Key.R)
-
-        if r_down and not self._prev_r:
-            print("[BallMotor.py] R pressed -> reloading level_1")
-            aurora.SceneManager.load_scene("level_1")
-        self._prev_r = r_down
-
         if not self.ball_is_out_of_bounds: 
 
             self.ball_is_out_of_bounds_watcher(t)

@@ -23,16 +23,19 @@ class GameManager(aurora.CustomBehaviour):
         #debug only
         print("[Game manager ] -> boot the game")
         print("[Game manager]...")
-        
-        aurora.SceneManager.load_scene("level_1")
+
+        self.game_object.dont_destroy_on_load()
         
         self.token = aurora.event_bus.subscribe(
             "PlayerDiedEvent", self._on_player_died)
+        
+        aurora.SceneManager.load_scene("level_1")
 
     def on_destroy(self):
         aurora.event_bus.unsubscribe("PlayerDiedEvent", self.token)
 
-    def _on_player_died(self):
+    def _on_player_died(self, payload):
+        print("[Game manager] -> Player died... restarting level")
         aurora.SceneManager.load_scene("level_1")
 
 
