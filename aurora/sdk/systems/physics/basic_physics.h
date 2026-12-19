@@ -11,6 +11,8 @@
 namespace aurora { 
 
     class Scene; 
+    class GameObject; 
+    class Component;
 
     struct Body {
         Transform* transform = nullptr;   // source of truth for position
@@ -74,6 +76,12 @@ namespace aurora {
             void handleTriggerPair(Collider& a, Collider& b, std::set<std::pair<int,int>>& current);
 
             void resolveTriggerExits(const std::vector<std::pair<int, Collider*>>& idToCollider, std::set<std::pair<int,int>>&& current);
+
+            void notifyAllComponentsForCollision(GameObject* owner, Component& otherCollider); 
+
+            void notifyAllComponentsForTrigger(GameObject* owner, Component& otherCollider);
+
+            void notifyAllComponentsForTriggerExit(GameObject* owner, Component& otherCollider);
 
 
     };

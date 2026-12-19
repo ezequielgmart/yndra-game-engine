@@ -10,23 +10,7 @@
         },
         { "type": "GameManager" }
       ]
-    },
-    {
-      "entity_id": "ball-1",
-      "components": [
-        {
-          "type": "Transform",
-          "data": { "x": 787.5, "y": 12.5, "rotation": 0.0, "scale": 1.0 }
-        },
-        {
-          "type": "SpriteRender",
-          "data": {
-            "sprite": "ball_white_25x25",
-            "width": 25.0,
-            "height": 25.0
-          }
-        }
-      ]
     }
+    
   ]
 }

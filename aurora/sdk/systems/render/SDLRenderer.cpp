@@ -130,6 +130,8 @@ void SDLRenderer::drawColliderCircle(float cx, float cy, float radius,
 // Lifecycle
 // -----------------------------------------------------------------------------
 bool SDLRenderer::init(const char* title, int width, int height) {
+    SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+    
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         std::cerr << "SDL_Init failed: " << SDL_GetError() << '\n';
         return false;

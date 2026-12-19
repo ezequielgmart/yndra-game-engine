@@ -10,7 +10,7 @@ dist/
 build/
 out/
 help/ 
-legacy_src/ 
+
 
 # Environment / secrets
 .env

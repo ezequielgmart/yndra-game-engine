@@ -252,15 +252,28 @@ namespace aurora {
             return;
         }
 
+
         // --- O1: snapshot velocities BEFORE firing the callbacks -----------
         const float aVxBefore = a.body ? a.body->getVelocityX() : 0.0f;
         const float aVyBefore = a.body ? a.body->getVelocityY() : 0.0f;
         const float bVxBefore = b.body ? b.body->getVelocityX() : 0.0f;
         const float bVyBefore = b.body ? b.body->getVelocityY() : 0.0f;
 
-        // Notify BOTH collliders (Unity order: A first, then B).
-        a.collider->onCollisionEnter(*b.collider);
-        b.collider->onCollisionEnter(*a.collider);
+        /* 
+
+        ----------------- Broadcast ------------------------------
+
+            Notify EVERY enabled component on both owners, not just the collider. This lets a ScriptBehaviour (a sibling component on the same entity) receive on_collision_enter without being a collider.
+
+            Order: all components of A first, then all components of B.
+         
+            NOTE: the collider itself is a Component, so it is included in the loop below;  
+
+        -----------------------------------------------------------
+         */
+
+        notifyAllComponentsForCollision(a.collider->getOwner(), *b.collider);
+        notifyAllComponentsForCollision(b.collider->getOwner(), *a.collider);
 
         // --- O1: detect whether each side overrode its velocity ------------
         constexpr float kEps = 1e-5f;
@@ -319,11 +332,16 @@ namespace aurora {
 
         // Only fire enter callbacks the FIRST step this pair is seen.
         const bool isNew = active_trigger_pairs_.find(key) == active_trigger_pairs_.end();
+
         if (isNew) {
-            // Unity-style order: inform both sides, A first then B.
-            // Convention: a->onTriggerEnter(b) means "this collider entered the other".
-            a.onTriggerEnter(b);
-            b.onTriggerEnter(a);
+            // Unity-style broadcast: notify EVERY enabled component on both owners,
+            // not just the collider, so a sibling ScriptBehaviour receives
+            // on_trigger_enter from Python. Order: all components of A, then all of B.
+            // NOTE: the collider is a Component and is included in the loop, so do
+            // NOT call a.onTriggerEnter(b) / b.onTriggerEnter(a) explicitly here or
+            // the collider's own hook would fire twice.
+            notifyAllComponentsForTrigger(a.getOwner(), b);
+            notifyAllComponentsForTrigger(b.getOwner(), a);
         }
     }
 
@@ -349,8 +367,11 @@ namespace aurora {
 
             // A collider may be gone (destroyed) this step: skip missing sides.
             if (ca && cb) {
-                ca->onTriggerExit(*cb);
-                cb->onTriggerExit(*ca);
+                
+                // NOTE: same contract — do NOT call ca->onTriggerExit(*cb) here, the
+                // loop below already includes the collider itself.
+                notifyAllComponentsForTriggerExit(ca->getOwner(), *cb);
+                notifyAllComponentsForTriggerExit(cb->getOwner(), *ca);
             }
         }
 
@@ -358,5 +379,31 @@ namespace aurora {
         active_trigger_pairs_ = std::move(current);
     }
 
+      void BasicPhysicsSystem::notifyAllComponentsForCollision(GameObject* owner, Component& otherCollider) {
+            if (!owner) return;
+            for (Component* comp : owner->getComponents<Component>()) {
+                if (comp && comp->isEnabled()) {
+                    comp->onCollisionEnter(otherCollider);
+                }
+            }
+        }
+
+        void BasicPhysicsSystem::notifyAllComponentsForTrigger(GameObject* owner, Component& otherCollider) {
+            if (!owner) return;
+            for (Component* comp : owner->getComponents<Component>()) {
+                if (comp && comp->isEnabled()) {
+                    comp->onTriggerEnter(otherCollider);
+                }
+            }
+        }
+
+        void BasicPhysicsSystem::notifyAllComponentsForTriggerExit(GameObject* owner, Component& otherCollider) {
+            if (!owner) return;
+            for (Component* comp : owner->getComponents<Component>()) {
+                if (comp && comp->isEnabled()) {
+                    comp->onTriggerExit(otherCollider);
+                }
+            }
+        }
         // end the namespace
 }
