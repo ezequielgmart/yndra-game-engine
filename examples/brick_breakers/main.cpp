@@ -36,30 +36,10 @@ int main(int argc, char* argv[]) {
     aurora::World::instance().setProjectConfigRoot(
         "../examples/brick_breakers/config");
 
-    // 3) Build the level from JSON instead of the hardcoded builder.
-    //    Paths are relative to the working directory of the process
-    //    (build/ when launched via build.py). Keep the absolute path here until
-    //    an asset-root resolution step exists.
-    
-
     aurora::Runtime runtime{/* IRenderer* */ &renderer};
-    
     
     aurora::World::instance().setInput(&input); // <--  inject BEFORE creating objects
 
-
-    // scene.setInput(&input);        
-
-
-    // if (runtime.resources()) {
-    //     aurora::SceneManager::loadScene("level_1");
-    // } else {
-    //     // No renderer -> no ResourcesManager -> can't resolve level bytes.
-    //     std::fprintf(stderr, "[main] No ResourcesManager; level not loaded.\n");
-    // }
-
-
-    // brick_breakers::buildLevel1(scene);         // <-- now every GameObject gets the input
     runtime.run();
 
     renderer.shutdown();

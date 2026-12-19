@@ -1,18 +1,23 @@
 {
-    "project_name":"brick breakers", 
-    "game_scene_boot": "level_1",
+    "project_name":"Block breakers",
+    "width":800,
+    "height":600,
+    "game_scene_boot": "bootstrap",
+
+    "paths": {
+        "assets": "assets",
+        "levels": "levels",
+        "config": "config"
+    },
+
     "scenes":[
-        {
-            "scene_name": "level_1"
-
-        }
+        { "scene_name": "level_1" }
     ],
-    
-  "game_events": {
-    "BallLostEvent":  { "payload": { "remainingLives": "int" } },
-    "BrickHitEvent":  { "payload": { "brick": "gameobject" } },
-    "PlayerDiedEvent":{ "payload": {} },
-    "GameOver":       { "payload": {} }
-  }
 
+    "game_events": {
+        "BallLostEvent":  { "payload": { "remainingLives": "int" } },
+        "BrickHitEvent":  { "payload": { "brick": "gameobject" } },
+        "PlayerDiedEvent":{ "payload": {} },
+        "GameOver":       { "payload": {} }
+    }
 }
