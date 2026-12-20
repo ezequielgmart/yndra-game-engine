@@ -18,7 +18,7 @@
 #include "scripting/python_engine.h"
 
 #include <cstdio>  
-
+#include <print>
 
 
 namespace aurora {
@@ -54,6 +54,19 @@ namespace aurora {
     void Runtime::run() {
 
         if (!renderer_ || !resources_) return;
+
+        /* -----------------------------------------------------------------
+           1) LOAD & APPLY PROJECT CONFIG (project.json)
+           Parses project.json into a ProjectConfigData and hands the slice
+           that World owns (name, display, boot key, asset/level roots).
+           If it fails, World keeps its built-in defaults.
+        ------------------------------------------------------------------ */
+        ProjectConfigData cfg;
+        if (!resources_->loadProjectConfig(cfg)) {
+            std::fprintf(stderr, "[runtime] project.json could not be parsed; using defaults.\n");
+        } else {
+            World::instance().applyProjectConfig(cfg);
+        }
 
         if (!resources_->loadEventRegistry()) {
             std::fprintf(stderr, "[runtime] Event registry could not be loaded.\n");
@@ -91,13 +104,13 @@ namespace aurora {
         /* --------------------------------------
          Load the level FIRST. This is what actually sets the scene 
         -------------------------------------------   */
-        
+
         // Initial scene creation stays here; the first real load is requested below.
-        Scene* scene = World::instance().createScene("bootstrap");
+        Scene* scene = World::instance().createScene(World::instance().getGameSceneBootKey());
         if (!scene) return;
         
 
-        aurora::SceneManager::loadScene("bootstrap");   // records request
+        aurora::SceneManager::loadScene(World::instance().getGameSceneBootKey());   // records request
         aurora::SceneManager::processPendingSceneLoad(); // apply once at startup
 
 
@@ -113,6 +126,8 @@ namespace aurora {
 
         bool running = true;
         bool escapeWasDown = false;
+
+        
 
         while (running) {
 
@@ -154,6 +169,7 @@ namespace aurora {
                 
                 ---------------------------------------------------------
             */
+
 
             accumulator += frameDelta;
             while (accumulator >= kFixedDt) {

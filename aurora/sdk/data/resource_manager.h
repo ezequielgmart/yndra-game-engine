@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "systems/render/render_types.h"  // TextureHandle (no IRenderer dependency)
-
+#include "world/world.h"         
 
 namespace aurora {
 
@@ -92,6 +92,9 @@ namespace aurora {
         ****************************************************************/
         std::vector<std::string> getScriptFolders();
 
+        // Parses project.json into a ProjectConfigData (name, display, boot key, paths).
+        bool loadProjectConfig(ProjectConfigData& outConfig);
+        
         //  Frees every cached texture (call during shutdown, BEFORE the renderer is destroyed).
         void clear();
 

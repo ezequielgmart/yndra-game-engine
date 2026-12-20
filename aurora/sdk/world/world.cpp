@@ -107,6 +107,33 @@ namespace aurora {
         }
     }
 
+    // ---- Config-driven setters ------------------------------------------------
+    void World::setProjectName(const std::string& name) {
+        project_name = name;
+    }
+
+    void World::setGameSceneBootKey(const std::string& key) {
+        game_scene_boot_key = key;
+    }
+        
+    // ---- Config-driven getters ------------------------------------------------
+    const std::string& World::getProjectName() const {
+        return project_name;
+    }
+
+    const std::string& World::getGameSceneBootKey() const {
+        return game_scene_boot_key;
+    }
+
+    // ---- One-shot config application ------------------------------------------
+    void World::applyProjectConfig(const ProjectConfigData& cfg) {
+        setProjectName(cfg.project_name);
+        setDisplay(cfg.width, cfg.height);
+        setGameSceneBootKey(cfg.game_scene_boot);
+        setAssetsRoot(cfg.assets_root);
+        setLevelsRoot(cfg.levels_root);
+    }
+
     void World::setLayerCollision(Layer a, Layer b, bool enabled) {
         const std::size_t ia = static_cast<std::size_t>(a);
         const std::size_t ib = static_cast<std::size_t>(b);

@@ -3,7 +3,6 @@ import aurora
 class BrickHealth(aurora.CustomBehaviour):
 
     def on_init(self):
-        print("Brick health activated")
         self.hitpoints = 1
 
     def on_update(self, dt):

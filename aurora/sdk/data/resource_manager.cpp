@@ -120,6 +120,89 @@ namespace aurora {
     }
 
 
+    bool ResourcesManager::loadProjectConfig(ProjectConfigData& outConfig) {
+        // 1) Resolve raw bytes (DEV -> disk, REL -> pack). Same helper as the rest.
+        const std::vector<uint8_t> bytes = loadProjectBytes();
+        if (bytes.empty()) {
+            std::fprintf(stderr,
+                         "[ResourcesManager] project.json not found or empty (%s).\n",
+                         devProjectPathFor().c_str());
+            return false;
+        }
+
+        // 2) Parse. A malformed file is reported, not thrown, so the runtime
+        //    can fall back to World's built-in defaults instead of crashing.
+        nlohmann::json project;
+        try {
+            project = nlohmann::json::parse(bytes.begin(), bytes.end());
+        } catch (const nlohmann::json::exception& e) {
+            std::fprintf(stderr,
+                         "[ResourcesManager] Failed to parse project.json: %s\n",
+                         e.what());
+            return false;
+        }
+
+        // 3) Extract only the fields World owns. Each read is guarded so a
+        //    partial/garbage file still produces a usable config (defaults kept).
+
+        if (project.contains("project_name") && project["project_name"].is_string()) {
+            outConfig.project_name = project["project_name"].get<std::string>();
+        }
+
+        if (project.contains("width") && project["width"].is_number_integer()) {
+            outConfig.width = project["width"].get<int>();
+        }
+        if (project.contains("height") && project["height"].is_number_integer()) {
+            outConfig.height = project["height"].get<int>();
+        }
+
+        if (project.contains("game_scene_boot") && project["game_scene_boot"].is_string()) {
+            outConfig.game_scene_boot = project["game_scene_boot"].get<std::string>();
+        }
+
+        auto resolveFromProjectRoot = [](const std::string& rawPath) -> std::string {
+            // Absolute path -> return unchanged.
+            if (!rawPath.empty() &&
+                (rawPath[0] == '/' ||
+                (rawPath.size() >= 2 && rawPath[1] == ':'))) {
+                return rawPath;
+            }
+
+            // Derive the project root = config root with its last segment removed.
+            std::string projectRoot = World::instance().getProjectConfigRoot();
+            if (!projectRoot.empty() && projectRoot.back() == '/')
+                projectRoot.pop_back();                         // trim trailing '/'
+            const std::size_t slash = projectRoot.find_last_of('/');
+            projectRoot = (slash == std::string::npos)
+                ? std::string()
+                : projectRoot.substr(0, slash);                 // drop ".../config"
+
+            if (projectRoot.empty()) return rawPath;            // cannot resolve
+            if (rawPath.empty())     return projectRoot;
+            return projectRoot + "/" + rawPath;
+        };
+
+        // paths.* : assets / levels are resolved relative to the project root
+        // and applied. config is read but ignored downstream
+        // (see World::applyProjectConfig) to keep path resolution stable.
+        if (project.contains("paths") && project["paths"].is_object()) {
+            const auto& paths = project["paths"];
+            if (paths.contains("assets") && paths["assets"].is_string()) {
+                outConfig.assets_root =
+                    resolveFromProjectRoot(paths["assets"].get<std::string>());
+            }
+            if (paths.contains("levels") && paths["levels"].is_string()) {
+                outConfig.levels_root =
+                    resolveFromProjectRoot(paths["levels"].get<std::string>());
+            }
+            if (paths.contains("config") && paths["config"].is_string()) {
+                outConfig.config_root = paths["config"].get<std::string>();
+            }
+        }
+        // scenes and game_events are NOT read here on purpose:
+        //   game_events -> loadEventRegistry(); scenes -> SceneManager/loader.
+        return true;
+    }
 
 
     std::string ResourcesManager::findScriptModule(const std::string& typeName) {
@@ -155,7 +238,7 @@ namespace aurora {
             if (read != buffer.size()) return {};   // partial read = failure
             return buffer;
         }
-        
+
         // =====================================================================
         //  getScriptNames() - recursive scan of <assetsRoot>/scripts (+ sub-dirs)
         // =====================================================================
