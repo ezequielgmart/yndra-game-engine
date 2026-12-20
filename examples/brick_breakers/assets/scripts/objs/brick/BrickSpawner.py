@@ -7,6 +7,7 @@ COLLIDER_COVERAGE_PCT = 0.9
 class BrickSpawner(aurora.CustomBehaviour):
 
 
+# TODO: move this to a prefab obj
     def on_init(self): 
         pass 
 
