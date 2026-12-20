@@ -1,0 +1,13 @@
+{
+  "folders": [],
+  "prefabs": [
+    {
+      "folder": "",
+      "module": "Ball",
+      "name": "Ball",
+      "path": "Ball.json"
+    }
+  ],
+  "root": "prefabs",
+  "version": 1
+}

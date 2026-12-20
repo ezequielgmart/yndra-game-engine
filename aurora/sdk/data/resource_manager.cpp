@@ -219,6 +219,173 @@ namespace aurora {
         return scriptFolders_;
     }
 
+    /* 
+    
+       =====================================================================
+        Prefabs: recursive scan of <assetsRoot>/prefabs (+ sub-folders)
+       =====================================================================
+        
+        Mirrors getScriptNames() exactly, but for *.json prefab files and
+        writing prefabs_index.json. Same Win32 find API (no <filesystem>,
+        see the MinGW note at the top of this file).
+
+    
+    */
+    std::vector<std::string> ResourcesManager::getPrefabNames() {
+        std::vector<std::string> names;
+
+        // Rebuild scan results from scratch on every call.
+        prefabModuleByType_.clear();
+
+        if (!World::instance().getDevMode()) {
+            return names;   // TODO(pack)
+        }
+
+        const std::string prefabsRoot =
+            joinPath(World::instance().getAssetsRoot(), "prefabs");
+
+    #ifdef _WIN32
+    
+        std::vector<std::string> folders;          // relative to prefabs/
+        std::vector<std::string> pending{ "" };    // "" = the root itself
+
+        while (!pending.empty()) {
+            const std::string relFolder = pending.back();
+            pending.pop_back();
+
+            const std::string absFolder = relFolder.empty()
+                ? prefabsRoot
+                : joinPath(prefabsRoot, relFolder);
+
+            WIN32_FIND_DATAA findData;
+            HANDLE hFind = FindFirstFileA(joinPath(absFolder, "*").c_str(), &findData);
+            if (hFind == INVALID_HANDLE_VALUE) {
+                if (relFolder.empty()) {
+                    std::fprintf(stderr,
+                        "[ResourcesManager] Prefabs directory not found or empty: %s\n",
+                        prefabsRoot.c_str());
+                }
+                continue;
+            }
+
+            do {
+                const std::string entry = findData.cFileName;
+
+                if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                    if (isSkippedFolder(entry)) continue;
+                    const std::string childRel = relFolder.empty()
+                        ? entry
+                        : relFolder + "/" + entry;
+                    folders.push_back(childRel);   // for the index
+                    pending.push_back(childRel);   // scan later
+                    continue;
+                }
+
+                // Only *.json count as prefabs.
+                if (entry.size() <= 5 ||
+                    entry.compare(entry.size() - 5, 5, ".json") != 0) {
+                    continue;
+                }
+
+                const std::string stem = entry.substr(0, entry.size() - 5);
+
+                // The regenerated index itself lives in the prefabs root;
+                // never treat it as a prefab.
+                if (relFolder.empty() && stem == "prefabs_index") continue;
+
+                const std::string module = relFolder.empty()
+                    ? stem
+                    : relFolder + "/" + stem;
+
+                // Duplicate SHORT names are an error: first wins, later ignored.
+                auto it = prefabModuleByType_.find(stem);
+                if (it != prefabModuleByType_.end()) {
+                    std::fprintf(stderr,
+                        "[ResourcesManager] Duplicate prefab name '%s': already "
+                        "registered as '%s.json'; ignoring '%s.json'.\n",
+                        stem.c_str(), it->second.c_str(), module.c_str());
+                    continue;
+                }
+
+                prefabModuleByType_.emplace(stem, module);
+                names.push_back(stem);
+            } while (FindNextFileA(hFind, &findData));
+
+            FindClose(hFind);
+        }
+    #else
+        std::fprintf(stderr,
+                    "[ResourcesManager] getPrefabNames: non-Windows enumeration "
+                    "not implemented.\n");
+    #endif
+
+        // Regenerate prefabs_index.json so it always mirrors the disk.
+        {
+            nlohmann::json index;
+            index["version"] = 1;
+            index["root"]    = "prefabs";
+            index["folders"] = folders;
+            index["prefabs"] = nlohmann::json::array();
+
+            for (const std::string& stem : names) {
+                const std::string module = prefabModuleByType_[stem];
+                const std::size_t slash = module.find_last_of('/');
+                const std::string folder = (slash == std::string::npos)
+                    ? std::string()
+                    : module.substr(0, slash);
+
+                index["prefabs"].push_back({
+                    { "name",   stem },
+                    { "module", module },
+                    { "folder", folder },
+                    { "path",   module + ".json" }
+                });
+            }
+
+            const std::string indexPath = joinPath(prefabsRoot, "prefabs_index.json");
+            std::FILE* out = std::fopen(indexPath.c_str(), "wb");
+            if (out) {
+                const std::string text = index.dump(/*indent=*/2);
+                std::fwrite(text.data(), 1, text.size(), out);
+                std::fclose(out);
+            } else {
+                std::fprintf(stderr,
+                    "[ResourcesManager] Could not write prefab index: %s\n",
+                    indexPath.c_str());
+            }
+        }
+
+        return names;
+    }
+
+    std::string ResourcesManager::findPrefabModule(const std::string& prefabName) {
+        auto it = prefabModuleByType_.find(prefabName);
+        if (it == prefabModuleByType_.end()) return std::string();
+        return it->second;
+    }
+
+    std::string ResourcesManager::devPrefabPathFor(const std::string& module) {
+        // Single source of truth for the dev on-disk prefab layout:
+        //   <assetsRoot>/prefabs/<module>[.json]
+        std::string path = joinPath(World::instance().getAssetsRoot(), "prefabs");
+        path = joinPath(path, module);
+
+        const bool hasExt =
+            (module.size() >= 5 && module.compare(module.size() - 5, 5, ".json") == 0);
+        if (!hasExt) path += ".json";
+        return path;
+    }
+
+    std::vector<uint8_t> ResourcesManager::loadPrefabBytes(const std::string& prefabModule) {
+        // Same shape as loadLevelBytes(): resolve raw bytes by mode; the
+        // parse happens downstream (SceneManager).
+        if (World::instance().getDevMode()) {
+            return readFileToBuffer(devPrefabPathFor(prefabModule));
+        }
+
+        // RELEASE: TODO(pack) return pack_.extract("prefabs/" + prefabModule);
+        return {};
+    }
 
     std::vector<uint8_t> ResourcesManager::readFileToBuffer(const std::string& path) {
             // Open in binary mode so no newline translation corrupts the image.

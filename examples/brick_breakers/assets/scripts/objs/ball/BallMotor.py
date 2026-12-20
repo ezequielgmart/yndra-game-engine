@@ -1,19 +1,19 @@
 """
-ball_motor.py
--------------
-Python port of the C++ BallMotor behaviour  .
+    ball_motor.py
+    -------------
+    Python port of the C++ BallMotor behaviour  .
 
-Two states, mirroring the C++ behaviour:
-  - ATTACHED: the ball follows the paddle horizontally (Body2D is kinematic,
-    physics does NOT integrate it).
-  - FREELY MOVING (after shoot): physics moves the ball; on collision with a
-    BoxCollider (the paddle) we re-launch it with an angle based on WHERE it
-    hit the box. The script never mentions "paddle" or any game-specific type:
-    it only asks the generic "does `other` have a BoxCollider?" -> engine stays
-    agnostic to game logic.
+    Two states, mirroring the C++ behaviour:
+    - ATTACHED: the ball follows the paddle horizontally (Body2D is kinematic,
+        physics does NOT integrate it).
+    - FREELY MOVING (after shoot): physics moves the ball; on collision with a
+        BoxCollider (the paddle) we re-launch it with an angle based on WHERE it
+        hit the box. The script never mentions "paddle" or any game-specific type:
+        it only asks the generic "does `other` have a BoxCollider?" -> engine stays
+        agnostic to game logic.
 
-Class name MUST be PascalCase for the module name: the bridge converts
-"ball_motor" -> "BallMotor" automatically (snake_case -> PascalCase).
+    Class name MUST be PascalCase for the module name: the bridge converts
+    "ball_motor" -> "BallMotor" automatically (snake_case -> PascalCase).
 """
 import aurora
 import math

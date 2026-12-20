@@ -92,6 +92,19 @@ namespace aurora {
         ****************************************************************/
         std::vector<std::string> getScriptFolders();
 
+        // Recursively scans <assetsRoot>/prefabs (+ sub-folders) and regenerates
+        // <assetsRoot>/prefabs/prefabs_index.json. Returns the SHORT names.
+        std::vector<std::string> getPrefabNames();
+
+        // Resolves a SHORT prefab name (the level's `prefab` string) to its
+        // folder-qualified module, e.g. "Ball" -> "ball/Ball". Empty if unknown.
+        std::string findPrefabModule(const std::string& prefabName);
+
+        // Mode-aware RAW BYTES of a prefab by its folder-qualified module
+        // (e.g. "ball/Ball"). DEV: <assetsRoot>/prefabs/<module>.json. Returns {}
+        // on failure; parsing is the caller's (SceneManager) job.
+        std::vector<uint8_t> loadPrefabBytes(const std::string& prefabModule);
+
         // Parses project.json into a ProjectConfigData (name, display, boot key, paths).
         bool loadProjectConfig(ProjectConfigData& outConfig);
         
@@ -122,6 +135,9 @@ namespace aurora {
         // scriptFolders_ holds every discovered sub-folder (relative to scripts).
         std::unordered_map<std::string, std::string> scriptModuleByType_;
         std::vector<std::string> scriptFolders_;
+
+        static std::string devPrefabPathFor(const std::string& module); // DEV: <assetsRoot>/prefabs/<module>.json
+        std::unordered_map<std::string, std::string> prefabModuleByType_; // SHORT name -> module
 
         // TODO(release): packer instance here, e.g. PackFile pack_;
     };
