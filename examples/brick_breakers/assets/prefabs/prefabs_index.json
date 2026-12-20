@@ -6,6 +6,12 @@
       "module": "Ball",
       "name": "Ball",
       "path": "Ball.json"
+    },
+    {
+      "folder": "",
+      "module": "BrickBase",
+      "name": "BrickBase",
+      "path": "BrickBase.json"
     }
   ],
   "root": "prefabs",

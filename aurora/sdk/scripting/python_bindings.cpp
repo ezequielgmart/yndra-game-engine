@@ -214,7 +214,11 @@ PYBIND11_EMBEDDED_MODULE(aurora, m) {
     py::class_<aurora::SceneManager>(m, "SceneManager")
         .def("load_scene", &aurora::SceneManager::loadScene)
         .def("load_scene_additive", &aurora::SceneManager::loadSceneAdditive)
-        .def("has_pending_scene_load", &aurora::SceneManager::hasPendingSceneLoad);
+        .def("has_pending_scene_load", &aurora::SceneManager::hasPendingSceneLoad)
+        .def_static("instantiate_prefab", &aurora::SceneManager::instantiatePrefab,
+             py::arg("prefab_name"), py::arg("entity_id"),
+             py::arg("x") = 0.0f, py::arg("y") = 0.0f,
+             py::return_value_policy::reference);
 
     // ---- Component base ---------------------------------------------------
     // Scripts may receive a Component reference (e.g. from find_component) and
@@ -349,6 +353,10 @@ PYBIND11_EMBEDDED_MODULE(aurora, m) {
              py::return_value_policy::reference)
         .def("create_game_object", &aurora::World::createGameObject,
              py::arg("scene"), py::arg("name"),
+             py::arg("x") = 0.0f, py::arg("y") = 0.0f,
+             py::return_value_policy::reference)
+        .def_static("instantiate_prefab", &aurora::SceneManager::instantiatePrefab,
+             py::arg("prefab_name"), py::arg("entity_id"),
              py::arg("x") = 0.0f, py::arg("y") = 0.0f,
              py::return_value_policy::reference)
         .def("get_input", &aurora::World::getInput,

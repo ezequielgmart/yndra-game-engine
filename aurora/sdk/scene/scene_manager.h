@@ -5,6 +5,7 @@
 namespace aurora {
 
 class Scene;   // Forward declaration: we only take a reference.
+class GameObject; 
 
 
 /*
@@ -39,6 +40,32 @@ public:
 
     */
     static bool processPendingSceneLoad();
+
+    /***************************************************************
+
+        instantiatePrefab()
+
+        Creates a GameObject from a PREFAB (a shared, scene-independent
+        component template loaded from <assetsRoot>/prefabs/.../<Name>.json)
+        at runtime, e.g. from a Python script via
+        `aurora.world.instantiate_prefab("Brick", "brick-1", x, y)`.
+
+        Behavior (mirrors the level loader):
+          1) Look the prefab up by its SHORT (file-stem) name.
+          2) Create the GameObject in the ACTIVE scene with `entityId`.
+          3) Attach every component declared by the prefab (including scripts).
+          4) The x/y passed here OVERRIDE the prefab's Transform (Unity-style
+             Instantiate(prefab, position)).
+
+        Returns a non-owning pointer (the Scene owns the object), or nullptr
+        if there is no active scene, the prefab is unknown, or the object
+        could not be created. Failures are reported to stderr.
+
+    ****************************************************************/
+    static GameObject* instantiatePrefab(const std::string& prefabName,
+                                         const std::string& entityId,
+                                         float x = 0.0f,
+                                         float y = 0.0f);
 
    private: 
         static bool runScene(Scene* scene, const std::string& key); // runs the scene. Kept private so the "deferred" contract cannot be bypassed by accident from gameplay code.
