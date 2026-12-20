@@ -57,23 +57,29 @@ void registerPythonScripts(ResourcesManager& resources) {
     static std::once_flag once;
 
     std::call_once(once, [&resources]() {
+        // getScriptNames() recursively scans scripts/ + sub-folders and
+        // returns SHORT names (also regenerates scripts_index.json).
         const std::vector<std::string> names = resources.getScriptNames();
+
         for (const std::string& name : names) {
+            // Resolve the folder-qualified module for this short name.
+            const std::string module = resources.findScriptModule(name);
+            // Fallback: if resolution failed (shouldn't), use the short name.
+            const std::string moduleForImport = module.empty() ? name : module;
+
             ComponentRegistry::instance().registerFactory(
-                name,
+                name,                                   // key = SHORT name (matches JSON `type`)
                 typeid(ScriptBehaviour),
-                [name](GameObject* owner) -> std::unique_ptr<Component> {
-                    // Build the bridge and bind the script in ONE step: the
-                    // scene pipeline never has to call loadScript() itself.
+                [moduleForImport, name](GameObject* owner) -> std::unique_ptr<Component> {
                     auto sb = std::make_unique<ScriptBehaviour>(owner);
-                    sb->loadScript(name);
+                    // Import by qualified module, keep short name for getTypeName().
+                    sb->loadScript(moduleForImport, name);
                     return sb;
                 },
-                /*unique=*/false);   // repeatable: many scripts per entity
+                /*unique=*/false);
         }
     });
 }
-
 /*******************************************************************************
 
 Single place that maps a JSON `data` object onto a concrete component.

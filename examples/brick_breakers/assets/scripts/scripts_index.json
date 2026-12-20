@@ -1,0 +1,55 @@
+{
+  "folders": [
+    "objs",
+    "player",
+    "_core",
+    "objs/ball",
+    "objs/brick"
+  ],
+  "root": "scripts",
+  "scripts": [
+    {
+      "folder": "_core",
+      "module": "_core/GameManager",
+      "name": "GameManager",
+      "path": "_core/GameManager.py"
+    },
+    {
+      "folder": "_core",
+      "module": "_core/Level1Manager",
+      "name": "Level1Manager",
+      "path": "_core/Level1Manager.py"
+    },
+    {
+      "folder": "player",
+      "module": "player/LifeSystem",
+      "name": "LifeSystem",
+      "path": "player/LifeSystem.py"
+    },
+    {
+      "folder": "player",
+      "module": "player/PaddleController",
+      "name": "PaddleController",
+      "path": "player/PaddleController.py"
+    },
+    {
+      "folder": "objs/brick",
+      "module": "objs/brick/BrickHealth",
+      "name": "BrickHealth",
+      "path": "objs/brick/BrickHealth.py"
+    },
+    {
+      "folder": "objs/brick",
+      "module": "objs/brick/BrickSpawner",
+      "name": "BrickSpawner",
+      "path": "objs/brick/BrickSpawner.py"
+    },
+    {
+      "folder": "objs/ball",
+      "module": "objs/ball/BallMotor",
+      "name": "BallMotor",
+      "path": "objs/ball/BallMotor.py"
+    }
+  ],
+  "version": 1
+}

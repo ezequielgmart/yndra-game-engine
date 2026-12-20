@@ -35,15 +35,28 @@ namespace py = pybind11;
   NOTE: this header cannot be included in TUs that are NOT linked against
   Python, because it pulls in pybind11. It is meant to be included only by
   scene_manager.cpp and its own .cpp.
+
+  Script resolution (modular scripts):
+    - A script lives at <assetsRoot>/scripts[/<sub-folders>]/Name.py.
+    - The level JSON uses the SHORT name as the component `type`
+      ("PaddleController"). It is registered as such in the ComponentRegistry.
+    - loadScript() receives TWO strings:
+         moduleName : folder-qualified module for Python's import
+                      ("player/PaddleController")
+         typeName   : the SHORT name used for getTypeName()/diagnostics
+                      ("PaddleController")
+    - The Python class name is always the leaf of the module path
+      ("PaddleController"), never the folder path.
 */
 class ScriptBehaviour : public CustomBehaviour {
 public:
     using CustomBehaviour::CustomBehaviour;
 
-    // Imports module `name`, resolves the PascalCase class, instantiates it,
-    // injects `game_object`, caches callables and calls Python on_init once.
-    // Safe to call with an invalid name: logs and stays in a no-op state.
-    void loadScript(const std::string& name);
+    // Imports `moduleName` (folder-qualified), resolves the class named
+    // `typeName` (short name), instantiates it, injects `game_object`, caches
+    // callables and calls Python on_init once. Safe with an invalid name: logs
+    // and stays in a no-op state.
+    void loadScript(const std::string& moduleName, const std::string& typeName);
 
     // True if the Python instance was created successfully.
     bool isLoaded() const { return py_instance_.ptr() != nullptr; }

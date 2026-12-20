@@ -59,13 +59,29 @@ namespace aurora {
             std::fprintf(stderr, "[runtime] Event registry could not be loaded.\n");
         }
 
-        // Start Python BEFORE any scene is built: the first loadScene() creates
-        // entities and those may carry ScriptBehaviour components that import
-        // their module immediately.
-        // The scripts live under <assetsRoot>/scripts (no separate World variable).
+        /* --------------------------------------
+            
+            PYTHON ENGINE 
+
+            Start Python BEFORE any scene is built: the first loadScene() creates
+            entities and those may carry ScriptBehaviour components that import
+            their module immediately.
+            The scripts live under <assetsRoot>/scripts (no separate World variable).
+
+        -------------------------------------------   */
         {
+            ResourcesManager* res = World::instance().getResourcesManager();
             const std::string scriptsDir = World::instance().getAssetsRoot() + "/scripts";
-            if (!PythonEngine::instance().init(scriptsDir)) {
+
+            // Populate the script scan first so getScriptFolders() is ready.
+            // (getScriptNames() also regenerates scripts_index.json.)
+            std::vector<std::string> folders;
+            if (res) {
+                res->getScriptNames();
+                folders = res->getScriptFolders();
+            }
+
+            if (!PythonEngine::instance().init(scriptsDir, folders)) {
                 std::fprintf(stderr,
                     "[runtime] Python could not start; scripts will be unavailable.\n");
                 // Not fatal: the game still runs, ScriptBehaviours simply stay inert.

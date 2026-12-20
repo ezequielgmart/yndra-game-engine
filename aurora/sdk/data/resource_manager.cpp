@@ -25,6 +25,40 @@ directory enumeration WITHOUT std::filesystem. MinGW's
   #include <windows.h>
 #endif
 
+// =====================================================================
+//  Script discovery: recursive scan + index writing + module resolution
+// =====================================================================
+//
+//  Added for modular scripts (scripts organised in N sub-folders).
+//
+//  Design notes:
+//   - We keep using the Win32 find API (no <filesystem>) for the MinGW
+//     linking quirk documented at the top of this file.
+//   - The scan is RECURSIVE and folder names are NEVER hardcoded: a new
+//     sub-folder is picked up automatically on the next run.
+//   - The engine is the single source of truth: every scan rewrites
+//     <assetsRoot>/scripts/scripts_index.json.
+//   - Duplicate SHORT names (same stem in two folders) are an error: the
+//     first wins and the duplicate is reported and skipped.
+// =====================================================================
+namespace {
+
+    // Joins a base path with a child segment using '/', keeping exactly one
+    // separator (Win32 accepts both '/' and '\\').
+    std::string joinPath(const std::string& base, const std::string& child) {
+        if (base.empty()) return child;
+        if (base.back() == '/') return base + child;
+        return base + "/" + child;
+    }
+
+    // True for the folder entries we must not descend into.
+    bool isSkippedFolder(const std::string& name) {
+        return name.empty() || name == "." || name == ".." ||
+               name == "__pycache__";
+    }
+
+} // namespace
+
 namespace aurora {
 
     ResourcesManager::ResourcesManager(IRenderer& renderer)
@@ -85,6 +119,24 @@ namespace aurora {
         return path;
     }
 
+
+
+
+    std::string ResourcesManager::findScriptModule(const std::string& typeName) {
+        // The map is populated by getScriptNames(); if it was never called, or
+        // the name is unknown, return an EMPTY string so the caller can log.
+        auto it = scriptModuleByType_.find(typeName);
+        if (it == scriptModuleByType_.end()) return std::string();
+        return it->second;
+    }
+
+
+    std::vector<std::string> ResourcesManager::getScriptFolders() {
+        // Copy so callers can iterate safely; populated by getScriptNames().
+        return scriptFolders_;
+    }
+
+
     std::vector<uint8_t> ResourcesManager::readFileToBuffer(const std::string& path) {
             // Open in binary mode so no newline translation corrupts the image.
             std::FILE* f = std::fopen(path.c_str(), "rb");
@@ -103,50 +155,133 @@ namespace aurora {
             if (read != buffer.size()) return {};   // partial read = failure
             return buffer;
         }
-
         
+        // =====================================================================
+        //  getScriptNames() - recursive scan of <assetsRoot>/scripts (+ sub-dirs)
+        // =====================================================================
         std::vector<std::string> ResourcesManager::getScriptNames() {
             std::vector<std::string> names;
+
+            // Rebuild scan results from scratch on every call.
+            scriptModuleByType_.clear();
+            scriptFolders_.clear();
 
             if (!World::instance().getDevMode()) {
                 return names;   // TODO(pack)
             }
 
-            std::string dir = World::instance().getAssetsRoot();
-            if (!dir.empty() && dir.back() != '/') dir += '/';
-            dir += "scripts";
+            const std::string scriptsRoot =
+                joinPath(World::instance().getAssetsRoot(), "scripts");
 
-    #ifdef _WIN32
-            const std::string pattern = dir + "/*.py";
-            WIN32_FIND_DATAA findData;
-            HANDLE hFind = FindFirstFileA(pattern.c_str(), &findData);
-            if (hFind == INVALID_HANDLE_VALUE) {
-                std::fprintf(stderr,
+        #ifdef _WIN32
+            // Iterative recursive scan to avoid stack depth issues. Each entry is a
+            // sub-folder relative to scripts/ ("" means the root itself).
+            std::vector<std::string> pending{ "" };
+
+            while (!pending.empty()) {
+                const std::string relFolder = pending.back();
+                pending.pop_back();
+
+                const std::string absFolder = relFolder.empty()
+                    ? scriptsRoot
+                    : joinPath(scriptsRoot, relFolder);
+
+                WIN32_FIND_DATAA findData;
+                HANDLE hFind = FindFirstFileA(joinPath(absFolder, "*").c_str(), &findData);
+                if (hFind == INVALID_HANDLE_VALUE) {
+                    if (relFolder.empty()) {
+                        std::fprintf(stderr,
                             "[ResourcesManager] Scripts directory not found or empty: %s\n",
-                            dir.c_str());
-                return names;
-            }
-
-            do {
-                if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
-                std::string fileName = findData.cFileName;
-                const std::string ext = ".py";
-                if (fileName.size() <= ext.size() ||
-                    fileName.compare(fileName.size() - ext.size(), ext.size(), ext) != 0) {
+                            scriptsRoot.c_str());
+                    }
                     continue;
                 }
-                names.push_back(fileName.substr(0, fileName.size() - ext.size()));
-            } while (FindNextFileA(hFind, &findData));
 
-            FindClose(hFind);
-    #else
+                do {
+                    const std::string entry = findData.cFileName;
+
+                    if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                        if (isSkippedFolder(entry)) continue;
+                        const std::string childRel = relFolder.empty()
+                            ? entry
+                            : relFolder + "/" + entry;
+                        scriptFolders_.push_back(childRel);   // for sys.path
+                        pending.push_back(childRel);          // scan later
+                        continue;
+                    }
+
+                    if (entry.size() <= 3 ||
+                        entry.compare(entry.size() - 3, 3, ".py") != 0) {
+                        continue;
+                    }
+
+                    const std::string stem = entry.substr(0, entry.size() - 3);
+                    const std::string module = relFolder.empty()
+                        ? stem
+                        : relFolder + "/" + stem;
+
+                    // Duplicate SHORT names are an error: first wins, later ignored.
+                    auto it = scriptModuleByType_.find(stem);
+                    if (it != scriptModuleByType_.end()) {
+                        std::fprintf(stderr,
+                            "[ResourcesManager] Duplicate script name '%s': already "
+                            "registered as '%s.py'; ignoring '%s.py'.\n",
+                            stem.c_str(), it->second.c_str(), module.c_str());
+                        continue;
+                    }
+
+                    scriptModuleByType_.emplace(stem, module);
+                    names.push_back(stem);
+                } while (FindNextFileA(hFind, &findData));
+
+                FindClose(hFind);
+            }
+        #else
             std::fprintf(stderr,
                         "[ResourcesManager] getScriptNames: non-Windows enumeration "
                         "not implemented.\n");
-    #endif
+        #endif
+
+            // Regenerate scripts_index.json so it always mirrors the disk.
+            {
+                nlohmann::json index;
+                index["version"] = 1;
+                index["root"]    = "scripts";
+                index["folders"] = scriptFolders_;
+                index["scripts"] = nlohmann::json::array();
+
+                for (const std::string& stem : names) {
+                    const std::string module = scriptModuleByType_[stem];
+                    const std::size_t slash = module.find_last_of('/');
+                    const std::string folder = (slash == std::string::npos)
+                        ? std::string()
+                        : module.substr(0, slash);
+
+                    index["scripts"].push_back({
+                        { "name",   stem },
+                        { "module", module },
+                        { "folder", folder },
+                        { "path",   module + ".py" }
+                    });
+                }
+
+                const std::string indexPath = joinPath(scriptsRoot, "scripts_index.json");
+                std::FILE* out = std::fopen(indexPath.c_str(), "wb");
+                if (out) {
+                    const std::string text = index.dump(/*indent=*/2);
+                    std::fwrite(text.data(), 1, text.size(), out);
+                    std::fclose(out);
+                } else {
+                    std::fprintf(stderr,
+                        "[ResourcesManager] Could not write script index: %s\n",
+                        indexPath.c_str());
+                }
+            }
 
             return names;
         }
+                
+       
     
     std::vector<uint8_t> ResourcesManager::loadLevelBytes(const std::string& key) {
         // Same shape as loadTexture(): resolve raw bytes by mode, share the
