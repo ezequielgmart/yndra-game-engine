@@ -25,6 +25,40 @@ directory enumeration WITHOUT std::filesystem. MinGW's
   #include <windows.h>
 #endif
 
+// =====================================================================
+//  Script discovery: recursive scan + index writing + module resolution
+// =====================================================================
+//
+//  Added for modular scripts (scripts organised in N sub-folders).
+//
+//  Design notes:
+//   - We keep using the Win32 find API (no <filesystem>) for the MinGW
+//     linking quirk documented at the top of this file.
+//   - The scan is RECURSIVE and folder names are NEVER hardcoded: a new
+//     sub-folder is picked up automatically on the next run.
+//   - The engine is the single source of truth: every scan rewrites
+//     <assetsRoot>/scripts/scripts_index.json.
+//   - Duplicate SHORT names (same stem in two folders) are an error: the
+//     first wins and the duplicate is reported and skipped.
+// =====================================================================
+namespace {
+
+    // Joins a base path with a child segment using '/', keeping exactly one
+    // separator (Win32 accepts both '/' and '\\').
+    std::string joinPath(const std::string& base, const std::string& child) {
+        if (base.empty()) return child;
+        if (base.back() == '/') return base + child;
+        return base + "/" + child;
+    }
+
+    // True for the folder entries we must not descend into.
+    bool isSkippedFolder(const std::string& name) {
+        return name.empty() || name == "." || name == ".." ||
+               name == "__pycache__";
+    }
+
+} // namespace
+
 namespace aurora {
 
     ResourcesManager::ResourcesManager(IRenderer& renderer)
@@ -85,6 +119,274 @@ namespace aurora {
         return path;
     }
 
+
+    bool ResourcesManager::loadProjectConfig(ProjectConfigData& outConfig) {
+        // 1) Resolve raw bytes (DEV -> disk, REL -> pack). Same helper as the rest.
+        const std::vector<uint8_t> bytes = loadProjectBytes();
+        if (bytes.empty()) {
+            std::fprintf(stderr,
+                         "[ResourcesManager] project.json not found or empty (%s).\n",
+                         devProjectPathFor().c_str());
+            return false;
+        }
+
+        // 2) Parse. A malformed file is reported, not thrown, so the runtime
+        //    can fall back to World's built-in defaults instead of crashing.
+        nlohmann::json project;
+        try {
+            project = nlohmann::json::parse(bytes.begin(), bytes.end());
+        } catch (const nlohmann::json::exception& e) {
+            std::fprintf(stderr,
+                         "[ResourcesManager] Failed to parse project.json: %s\n",
+                         e.what());
+            return false;
+        }
+
+        // 3) Extract only the fields World owns. Each read is guarded so a
+        //    partial/garbage file still produces a usable config (defaults kept).
+
+        if (project.contains("project_name") && project["project_name"].is_string()) {
+            outConfig.project_name = project["project_name"].get<std::string>();
+        }
+
+        if (project.contains("width") && project["width"].is_number_integer()) {
+            outConfig.width = project["width"].get<int>();
+        }
+        if (project.contains("height") && project["height"].is_number_integer()) {
+            outConfig.height = project["height"].get<int>();
+        }
+
+        if (project.contains("game_scene_boot") && project["game_scene_boot"].is_string()) {
+            outConfig.game_scene_boot = project["game_scene_boot"].get<std::string>();
+        }
+
+        auto resolveFromProjectRoot = [](const std::string& rawPath) -> std::string {
+            // Absolute path -> return unchanged.
+            if (!rawPath.empty() &&
+                (rawPath[0] == '/' ||
+                (rawPath.size() >= 2 && rawPath[1] == ':'))) {
+                return rawPath;
+            }
+
+            // Derive the project root = config root with its last segment removed.
+            std::string projectRoot = World::instance().getProjectConfigRoot();
+            if (!projectRoot.empty() && projectRoot.back() == '/')
+                projectRoot.pop_back();                         // trim trailing '/'
+            const std::size_t slash = projectRoot.find_last_of('/');
+            projectRoot = (slash == std::string::npos)
+                ? std::string()
+                : projectRoot.substr(0, slash);                 // drop ".../config"
+
+            if (projectRoot.empty()) return rawPath;            // cannot resolve
+            if (rawPath.empty())     return projectRoot;
+            return projectRoot + "/" + rawPath;
+        };
+
+        // paths.* : assets / levels are resolved relative to the project root
+        // and applied. config is read but ignored downstream
+        // (see World::applyProjectConfig) to keep path resolution stable.
+        if (project.contains("paths") && project["paths"].is_object()) {
+            const auto& paths = project["paths"];
+            if (paths.contains("assets") && paths["assets"].is_string()) {
+                outConfig.assets_root =
+                    resolveFromProjectRoot(paths["assets"].get<std::string>());
+            }
+            if (paths.contains("levels") && paths["levels"].is_string()) {
+                outConfig.levels_root =
+                    resolveFromProjectRoot(paths["levels"].get<std::string>());
+            }
+            if (paths.contains("config") && paths["config"].is_string()) {
+                outConfig.config_root = paths["config"].get<std::string>();
+            }
+        }
+        // scenes and game_events are NOT read here on purpose:
+        //   game_events -> loadEventRegistry(); scenes -> SceneManager/loader.
+        return true;
+    }
+
+
+    std::string ResourcesManager::findScriptModule(const std::string& typeName) {
+        // The map is populated by getScriptNames(); if it was never called, or
+        // the name is unknown, return an EMPTY string so the caller can log.
+        auto it = scriptModuleByType_.find(typeName);
+        if (it == scriptModuleByType_.end()) return std::string();
+        return it->second;
+    }
+
+
+    std::vector<std::string> ResourcesManager::getScriptFolders() {
+        // Copy so callers can iterate safely; populated by getScriptNames().
+        return scriptFolders_;
+    }
+
+    /* 
+    
+       =====================================================================
+        Prefabs: recursive scan of <assetsRoot>/prefabs (+ sub-folders)
+       =====================================================================
+        
+        Mirrors getScriptNames() exactly, but for *.json prefab files and
+        writing prefabs_index.json. Same Win32 find API (no <filesystem>,
+        see the MinGW note at the top of this file).
+
+    
+    */
+    std::vector<std::string> ResourcesManager::getPrefabNames() {
+        std::vector<std::string> names;
+
+        // Rebuild scan results from scratch on every call.
+        prefabModuleByType_.clear();
+
+        if (!World::instance().getDevMode()) {
+            return names;   // TODO(pack)
+        }
+
+        const std::string prefabsRoot =
+            joinPath(World::instance().getAssetsRoot(), "prefabs");
+
+    #ifdef _WIN32
+    
+        std::vector<std::string> folders;          // relative to prefabs/
+        std::vector<std::string> pending{ "" };    // "" = the root itself
+
+        while (!pending.empty()) {
+            const std::string relFolder = pending.back();
+            pending.pop_back();
+
+            const std::string absFolder = relFolder.empty()
+                ? prefabsRoot
+                : joinPath(prefabsRoot, relFolder);
+
+            WIN32_FIND_DATAA findData;
+            HANDLE hFind = FindFirstFileA(joinPath(absFolder, "*").c_str(), &findData);
+            if (hFind == INVALID_HANDLE_VALUE) {
+                if (relFolder.empty()) {
+                    std::fprintf(stderr,
+                        "[ResourcesManager] Prefabs directory not found or empty: %s\n",
+                        prefabsRoot.c_str());
+                }
+                continue;
+            }
+
+            do {
+                const std::string entry = findData.cFileName;
+
+                if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                    if (isSkippedFolder(entry)) continue;
+                    const std::string childRel = relFolder.empty()
+                        ? entry
+                        : relFolder + "/" + entry;
+                    folders.push_back(childRel);   // for the index
+                    pending.push_back(childRel);   // scan later
+                    continue;
+                }
+
+                // Only *.json count as prefabs.
+                if (entry.size() <= 5 ||
+                    entry.compare(entry.size() - 5, 5, ".json") != 0) {
+                    continue;
+                }
+
+                const std::string stem = entry.substr(0, entry.size() - 5);
+
+                // The regenerated index itself lives in the prefabs root;
+                // never treat it as a prefab.
+                if (relFolder.empty() && stem == "prefabs_index") continue;
+
+                const std::string module = relFolder.empty()
+                    ? stem
+                    : relFolder + "/" + stem;
+
+                // Duplicate SHORT names are an error: first wins, later ignored.
+                auto it = prefabModuleByType_.find(stem);
+                if (it != prefabModuleByType_.end()) {
+                    std::fprintf(stderr,
+                        "[ResourcesManager] Duplicate prefab name '%s': already "
+                        "registered as '%s.json'; ignoring '%s.json'.\n",
+                        stem.c_str(), it->second.c_str(), module.c_str());
+                    continue;
+                }
+
+                prefabModuleByType_.emplace(stem, module);
+                names.push_back(stem);
+            } while (FindNextFileA(hFind, &findData));
+
+            FindClose(hFind);
+        }
+    #else
+        std::fprintf(stderr,
+                    "[ResourcesManager] getPrefabNames: non-Windows enumeration "
+                    "not implemented.\n");
+    #endif
+
+        // Regenerate prefabs_index.json so it always mirrors the disk.
+        {
+            nlohmann::json index;
+            index["version"] = 1;
+            index["root"]    = "prefabs";
+            index["folders"] = folders;
+            index["prefabs"] = nlohmann::json::array();
+
+            for (const std::string& stem : names) {
+                const std::string module = prefabModuleByType_[stem];
+                const std::size_t slash = module.find_last_of('/');
+                const std::string folder = (slash == std::string::npos)
+                    ? std::string()
+                    : module.substr(0, slash);
+
+                index["prefabs"].push_back({
+                    { "name",   stem },
+                    { "module", module },
+                    { "folder", folder },
+                    { "path",   module + ".json" }
+                });
+            }
+
+            const std::string indexPath = joinPath(prefabsRoot, "prefabs_index.json");
+            std::FILE* out = std::fopen(indexPath.c_str(), "wb");
+            if (out) {
+                const std::string text = index.dump(/*indent=*/2);
+                std::fwrite(text.data(), 1, text.size(), out);
+                std::fclose(out);
+            } else {
+                std::fprintf(stderr,
+                    "[ResourcesManager] Could not write prefab index: %s\n",
+                    indexPath.c_str());
+            }
+        }
+
+        return names;
+    }
+
+    std::string ResourcesManager::findPrefabModule(const std::string& prefabName) {
+        auto it = prefabModuleByType_.find(prefabName);
+        if (it == prefabModuleByType_.end()) return std::string();
+        return it->second;
+    }
+
+    std::string ResourcesManager::devPrefabPathFor(const std::string& module) {
+        // Single source of truth for the dev on-disk prefab layout:
+        //   <assetsRoot>/prefabs/<module>[.json]
+        std::string path = joinPath(World::instance().getAssetsRoot(), "prefabs");
+        path = joinPath(path, module);
+
+        const bool hasExt =
+            (module.size() >= 5 && module.compare(module.size() - 5, 5, ".json") == 0);
+        if (!hasExt) path += ".json";
+        return path;
+    }
+
+    std::vector<uint8_t> ResourcesManager::loadPrefabBytes(const std::string& prefabModule) {
+        // Same shape as loadLevelBytes(): resolve raw bytes by mode; the
+        // parse happens downstream (SceneManager).
+        if (World::instance().getDevMode()) {
+            return readFileToBuffer(devPrefabPathFor(prefabModule));
+        }
+
+        // RELEASE: TODO(pack) return pack_.extract("prefabs/" + prefabModule);
+        return {};
+    }
+
     std::vector<uint8_t> ResourcesManager::readFileToBuffer(const std::string& path) {
             // Open in binary mode so no newline translation corrupts the image.
             std::FILE* f = std::fopen(path.c_str(), "rb");
@@ -104,49 +406,132 @@ namespace aurora {
             return buffer;
         }
 
-        
+        // =====================================================================
+        //  getScriptNames() - recursive scan of <assetsRoot>/scripts (+ sub-dirs)
+        // =====================================================================
         std::vector<std::string> ResourcesManager::getScriptNames() {
             std::vector<std::string> names;
+
+            // Rebuild scan results from scratch on every call.
+            scriptModuleByType_.clear();
+            scriptFolders_.clear();
 
             if (!World::instance().getDevMode()) {
                 return names;   // TODO(pack)
             }
 
-            std::string dir = World::instance().getAssetsRoot();
-            if (!dir.empty() && dir.back() != '/') dir += '/';
-            dir += "scripts";
+            const std::string scriptsRoot =
+                joinPath(World::instance().getAssetsRoot(), "scripts");
 
-    #ifdef _WIN32
-            const std::string pattern = dir + "/*.py";
-            WIN32_FIND_DATAA findData;
-            HANDLE hFind = FindFirstFileA(pattern.c_str(), &findData);
-            if (hFind == INVALID_HANDLE_VALUE) {
-                std::fprintf(stderr,
+        #ifdef _WIN32
+            // Iterative recursive scan to avoid stack depth issues. Each entry is a
+            // sub-folder relative to scripts/ ("" means the root itself).
+            std::vector<std::string> pending{ "" };
+
+            while (!pending.empty()) {
+                const std::string relFolder = pending.back();
+                pending.pop_back();
+
+                const std::string absFolder = relFolder.empty()
+                    ? scriptsRoot
+                    : joinPath(scriptsRoot, relFolder);
+
+                WIN32_FIND_DATAA findData;
+                HANDLE hFind = FindFirstFileA(joinPath(absFolder, "*").c_str(), &findData);
+                if (hFind == INVALID_HANDLE_VALUE) {
+                    if (relFolder.empty()) {
+                        std::fprintf(stderr,
                             "[ResourcesManager] Scripts directory not found or empty: %s\n",
-                            dir.c_str());
-                return names;
-            }
-
-            do {
-                if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
-                std::string fileName = findData.cFileName;
-                const std::string ext = ".py";
-                if (fileName.size() <= ext.size() ||
-                    fileName.compare(fileName.size() - ext.size(), ext.size(), ext) != 0) {
+                            scriptsRoot.c_str());
+                    }
                     continue;
                 }
-                names.push_back(fileName.substr(0, fileName.size() - ext.size()));
-            } while (FindNextFileA(hFind, &findData));
 
-            FindClose(hFind);
-    #else
+                do {
+                    const std::string entry = findData.cFileName;
+
+                    if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                        if (isSkippedFolder(entry)) continue;
+                        const std::string childRel = relFolder.empty()
+                            ? entry
+                            : relFolder + "/" + entry;
+                        scriptFolders_.push_back(childRel);   // for sys.path
+                        pending.push_back(childRel);          // scan later
+                        continue;
+                    }
+
+                    if (entry.size() <= 3 ||
+                        entry.compare(entry.size() - 3, 3, ".py") != 0) {
+                        continue;
+                    }
+
+                    const std::string stem = entry.substr(0, entry.size() - 3);
+                    const std::string module = relFolder.empty()
+                        ? stem
+                        : relFolder + "/" + stem;
+
+                    // Duplicate SHORT names are an error: first wins, later ignored.
+                    auto it = scriptModuleByType_.find(stem);
+                    if (it != scriptModuleByType_.end()) {
+                        std::fprintf(stderr,
+                            "[ResourcesManager] Duplicate script name '%s': already "
+                            "registered as '%s.py'; ignoring '%s.py'.\n",
+                            stem.c_str(), it->second.c_str(), module.c_str());
+                        continue;
+                    }
+
+                    scriptModuleByType_.emplace(stem, module);
+                    names.push_back(stem);
+                } while (FindNextFileA(hFind, &findData));
+
+                FindClose(hFind);
+            }
+        #else
             std::fprintf(stderr,
                         "[ResourcesManager] getScriptNames: non-Windows enumeration "
                         "not implemented.\n");
-    #endif
+        #endif
+
+            // Regenerate scripts_index.json so it always mirrors the disk.
+            {
+                nlohmann::json index;
+                index["version"] = 1;
+                index["root"]    = "scripts";
+                index["folders"] = scriptFolders_;
+                index["scripts"] = nlohmann::json::array();
+
+                for (const std::string& stem : names) {
+                    const std::string module = scriptModuleByType_[stem];
+                    const std::size_t slash = module.find_last_of('/');
+                    const std::string folder = (slash == std::string::npos)
+                        ? std::string()
+                        : module.substr(0, slash);
+
+                    index["scripts"].push_back({
+                        { "name",   stem },
+                        { "module", module },
+                        { "folder", folder },
+                        { "path",   module + ".py" }
+                    });
+                }
+
+                const std::string indexPath = joinPath(scriptsRoot, "scripts_index.json");
+                std::FILE* out = std::fopen(indexPath.c_str(), "wb");
+                if (out) {
+                    const std::string text = index.dump(/*indent=*/2);
+                    std::fwrite(text.data(), 1, text.size(), out);
+                    std::fclose(out);
+                } else {
+                    std::fprintf(stderr,
+                        "[ResourcesManager] Could not write script index: %s\n",
+                        indexPath.c_str());
+                }
+            }
 
             return names;
         }
+                
+       
     
     std::vector<uint8_t> ResourcesManager::loadLevelBytes(const std::string& key) {
         // Same shape as loadTexture(): resolve raw bytes by mode, share the

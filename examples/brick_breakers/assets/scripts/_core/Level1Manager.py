@@ -3,8 +3,8 @@
 """
 
 import aurora 
-import BrickSpawner
-from BrickSpawner import BRICK_WIDTH, BRICK_HEIGHT 
+import objs.brick.BrickSpawner as BrickSpawner
+from objs.brick.BrickSpawner import BRICK_WIDTH, BRICK_HEIGHT 
 
 """
 

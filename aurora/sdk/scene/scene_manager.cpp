@@ -26,8 +26,12 @@
 #include <mutex>
 #include <vector>
 #include <memory>
+#include <unordered_map>
 
 namespace aurora {
+
+nlohmann::json deserializeLevel(const std::vector<uint8_t>& bytes,
+                                const std::string& key);
 
 namespace {
 
@@ -57,22 +61,95 @@ void registerPythonScripts(ResourcesManager& resources) {
     static std::once_flag once;
 
     std::call_once(once, [&resources]() {
+        // getScriptNames() recursively scans scripts/ + sub-folders and
+        // returns SHORT names (also regenerates scripts_index.json).
         const std::vector<std::string> names = resources.getScriptNames();
+
         for (const std::string& name : names) {
+            // Resolve the folder-qualified module for this short name.
+            const std::string module = resources.findScriptModule(name);
+            // Fallback: if resolution failed (shouldn't), use the short name.
+            const std::string moduleForImport = module.empty() ? name : module;
+
             ComponentRegistry::instance().registerFactory(
-                name,
+                name,                                   // key = SHORT name (matches JSON `type`)
                 typeid(ScriptBehaviour),
-                [name](GameObject* owner) -> std::unique_ptr<Component> {
-                    // Build the bridge and bind the script in ONE step: the
-                    // scene pipeline never has to call loadScript() itself.
+                [moduleForImport, name](GameObject* owner) -> std::unique_ptr<Component> {
                     auto sb = std::make_unique<ScriptBehaviour>(owner);
-                    sb->loadScript(name);
+                    // Import by qualified module, keep short name for getTypeName().
+                    sb->loadScript(moduleForImport, name);
                     return sb;
                 },
-                /*unique=*/false);   // repeatable: many scripts per entity
+                /*unique=*/false);
         }
     });
 }
+
+
+/*******************************************************************************
+
+    Loads every prefab's component list once per scene load.
+
+    Returns a map  SHORT prefab name -> components array (an nlohmann::json array).
+    The array is the raw "components" block of <prefabs>/<subfolders>/<Name>.json.
+
+    Why a map and not a flat array: buildEntity() looks up a prefab by the level's
+    `"prefab"` string (SHORT name), so an O(1) lookup is all it needs.
+
+    A broken or missing prefab is reported and simply absent from the map; the
+    entity that referenced it will be skipped later with its own message. Loading
+    continues so one bad prefab never blanks out the whole level.
+
+*******************************************************************************/
+std::unordered_map<std::string, nlohmann::json> loadPrefabComponents(ResourcesManager& resources) {
+    std::unordered_map<std::string, nlohmann::json> map;
+
+    // Recursive scan of <assetsRoot>/prefabs (+ sub-folders); also regenerates
+    // prefabs_index.json. Returns the SHORT names.
+    const std::vector<std::string> names = resources.getPrefabNames();
+
+    for (const std::string& name : names) {
+        // Resolve the folder-qualified module for this SHORT name.
+        const std::string module = resources.findPrefabModule(name);
+        if (module.empty()) {
+            std::fprintf(stderr,
+                "[SceneManager] Prefab '%s' has no resolvable module; skipping.\n",
+                name.c_str());
+            continue;
+        }
+
+        // Raw bytes -> parsed tree (same deserializer as a level).
+        const std::vector<uint8_t> bytes = resources.loadPrefabBytes(module);
+        if (bytes.empty()) {
+            std::fprintf(stderr,
+                "[SceneManager] Prefab '%s' (%s.json) could not be read; skipping.\n",
+                name.c_str(), module.c_str());
+            continue;
+        }
+
+        nlohmann::json prefab;
+        try {
+            prefab = deserializeLevel(bytes, module);   // same bytes->tree helper
+        } catch (const JsonFileException& e) {
+            std::fprintf(stderr, "[SceneManager] %s\n", e.what());
+            continue;
+        }
+
+        // Contract: the prefab root object holds a "components" array.
+        if (!prefab.is_object() || !prefab.contains("components") ||
+            !prefab["components"].is_array()) {
+            std::fprintf(stderr,
+                "[SceneManager] Prefab '%s' (%s.json) is invalid: expected a root "
+                "'components' array.\n", name.c_str(), module.c_str());
+            continue;
+        }
+
+        map.emplace(name, prefab["components"]);
+    }
+
+    return map;
+}
+
 
 /*******************************************************************************
 
@@ -180,9 +257,82 @@ void applyComponentData(Component& component, const nlohmann::json& data,
                  owner_name.c_str());
 }
 
-// Builds ONE entity (GameObject + all its components) into `scene`.
-// Returns false only when the entity itself is unusable (missing id, etc.).
-bool buildEntity(Scene& scene, const nlohmann::json& entity, std::size_t index) {
+/*******************************************************************************
+
+Attaches a JSON "components" array onto a GameObject.
+
+Each entry is { "type": "...", "data": { ... } }.
+- Unknown/unregistered types and malformed entries are reported and skipped.
+- For UNIQUE component types that already exist, GameObject::addComponent()
+  returns the EXISTING instance, so applyComponentData() overwrites its data
+  (this is how a prefab + level override a Transform).
+- For repeatable types (scripts) a new instance is appended.
+
+This is the ONE place that turns a JSON component list into live components;
+both the level loader (buildEntity) and runtime instantiation use it, so
+prefab behavior is identical in both paths.
+
+*******************************************************************************/
+void attachComponentList(GameObject& go,
+                         const nlohmann::json& list,
+                         const std::string& entity_id) {
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        const nlohmann::json& comp = list[i];
+
+        if (!comp.is_object() || !comp.contains("type") || !comp["type"].is_string()) {
+            std::fprintf(stderr,
+                         "[SceneManager] Entity '%s': component #%zu skipped "
+                         "(missing 'type' string).\n", entity_id.c_str(), i);
+            continue;
+        }
+        const std::string type = comp["type"].get<std::string>();
+
+        if (!ComponentRegistry::instance().has(type)) {
+            std::fprintf(stderr,
+                         "[SceneManager] Entity '%s': component '%s' skipped "
+                         "(not registered).\n", entity_id.c_str(), type.c_str());
+            continue;
+        }
+
+        // Registry-created. For UNIQUE types that already exist, this returns
+        // the existing instance so the data below overwrites it.
+        Component* created = go.addComponent(type);
+        if (!created) {
+            std::fprintf(stderr,
+                         "[SceneManager] Entity '%s': component '%s' could not "
+                         "be created.\n", entity_id.c_str(), type.c_str());
+            continue;
+        }
+
+        const nlohmann::json data =
+            comp.contains("data") ? comp["data"] : nlohmann::json::object();
+        applyComponentData(*created, data, entity_id);
+    }
+}
+
+/*
+
+    Builds ONE entity (GameObject + all its components) into `scene`.
+
+    Component order (Unity-style prefab override):
+    1) If the entity has a "prefab" string, that prefab's components are
+        attached FIRST.
+    2) The entity's own "components" array is applied AFTER, so the level
+        overrides matching component types (e.g. Transform) on top of the
+        prefab. For UNIQUE component types, GameObject::addComponent()
+        returns the existing instance so applyComponentData() overwrites it;
+        for repeatable types (e.g. scripts) a new instance is appended.
+
+    Returns false only when the entity itself is unusable (missing id, unknown
+    prefab, ...).
+
+*/
+
+
+bool buildEntity(Scene& scene,
+                 const nlohmann::json& entity,
+                 std::size_t index,
+                 const std::unordered_map<std::string, nlohmann::json>& prefabs) {
     // ---- 1) Identity -------------------------------------------------------
     // `entity_id` is mandatory: it is the GameObject name used by findByName().
     if (!entity.contains("entity_id") || !entity["entity_id"].is_string()) {
@@ -193,67 +343,92 @@ bool buildEntity(Scene& scene, const nlohmann::json& entity, std::size_t index) 
     }
     const std::string entity_id = entity["entity_id"].get<std::string>();
 
-    // ---- 2) Components array (optional but must be valid if present) ------
-    if (entity.contains("components") && !entity["components"].is_array()) {
-        std::fprintf(stderr,
-                     "[SceneManager] Entity '%s' skipped: 'components' must be "
-                     "an array.\n", entity_id.c_str());
-        return false;
-    }
-    const nlohmann::json components =
-        entity.contains("components") ? entity["components"] : nlohmann::json::array();
-
-    // ---- 3) Spawn the GameObject ------------------------------------------
-    // Created at 0,0 on purpose: the Transform data (if present) is applied
-    // below through the regular component pipeline, which keeps ONE code path
-    // for positioning. If the JSON omits Transform, the object stays at 0,0.
-    GameObject* go = scene.createGameObject(entity_id);
-    if (!go) {
-        std::fprintf(stderr,
-                     "[SceneManager] Entity '%s' skipped: createGameObject "
-                     "failed.\n", entity_id.c_str());
-        return false;
-    }
-
-    // ---- 4) Attach every declared component --------------------------------
-    for (std::size_t i = 0; i < components.size(); ++i) {
-        const nlohmann::json& comp = components[i];
-
-        if (!comp.is_object() || !comp.contains("type") || !comp["type"].is_string()) {
+    // ---- 2) Entity's own components array (optional but must be valid) ----
+        // Renamed to "ownComponents" to distinguish it from the prefab's list
+        // applied below (the lambda attachAll consumes both lists).
+        if (entity.contains("components") && !entity["components"].is_array()) {
             std::fprintf(stderr,
-                         "[SceneManager] Entity '%s': component #%zu skipped "
-                         "(missing 'type' string).\n", entity_id.c_str(), i);
-            continue;
+                        "[SceneManager] Entity '%s' skipped: 'components' must be "
+                        "an array.\n", entity_id.c_str());
+            return false;
         }
-        const std::string type = comp["type"].get<std::string>();
+        const nlohmann::json ownComponents =
+            entity.contains("components") ? entity["components"] : nlohmann::json::array();
 
-        // Existence check first so we can emit a clear message instead of the
-        // generic "Unknown component" printed by GameObject::addComponent.
-        if (!ComponentRegistry::instance().has(type)) {
-            std::fprintf(stderr,
-                         "[SceneManager] Entity '%s': component '%s' skipped "
-                         "(not registered).\n", entity_id.c_str(), type.c_str());
-            continue;
+        // ---- 2b) Prefab lookup ------------------------------------------------
+        nlohmann::json prefabComponents = nlohmann::json::array();
+        if (entity.contains("prefab")) {
+            if (!entity["prefab"].is_string()) {
+                std::fprintf(stderr,
+                            "[SceneManager] Entity '%s' skipped: 'prefab' must be "
+                            "a string.\n", entity_id.c_str());
+                return false;
+            }
+            const std::string prefabName = entity["prefab"].get<std::string>();
+            auto it = prefabs.find(prefabName);
+            if (it == prefabs.end()) {
+                std::fprintf(stderr,
+                            "[SceneManager] Entity '%s' skipped: prefab '%s' not "
+                            "found.\n", entity_id.c_str(), prefabName.c_str());
+                return false;
+            }
+            prefabComponents = it->second;   
         }
 
-        // Registry-created: no concrete type needed at the call site, and
-        // onInit() runs inside addComponent(name).
-        Component* created = go->addComponent(type);
-        if (!created) {
+        // ---- 3) Spawn the GameObject ------------------------------------------
+        GameObject* go = scene.createGameObject(entity_id);
+        if (!go) {
             std::fprintf(stderr,
-                         "[SceneManager] Entity '%s': component '%s' could not "
-                         "be created.\n", entity_id.c_str(), type.c_str());
-            continue;
+                        "[SceneManager] Entity '%s' skipped: createGameObject "
+                        "failed.\n", entity_id.c_str());
+            return false;
         }
 
-        // ---- 5) Apply the component's `data` block -------------------------
-        const nlohmann::json data =
-            comp.contains("data") ? comp["data"] : nlohmann::json::object();
-        applyComponentData(*created, data, entity_id);
-    }
+        // ---- 4) Attach every component: prefab first, then the entity's own ---
+        auto attachAll = [&](const nlohmann::json& list) {
+            for (std::size_t i = 0; i < list.size(); ++i) {
+                const nlohmann::json& comp = list[i];
 
-    return true;
-}
+                if (!comp.is_object() || !comp.contains("type") ||
+                    !comp["type"].is_string()) {
+                    std::fprintf(stderr,
+                                "[SceneManager] Entity '%s': component #%zu skipped "
+                                "(missing 'type' string).\n", entity_id.c_str(), i);
+                    continue;
+                }
+                const std::string type = comp["type"].get<std::string>();
+
+                if (!ComponentRegistry::instance().has(type)) {
+                    std::fprintf(stderr,
+                                "[SceneManager] Entity '%s': component '%s' skipped "
+                                "(not registered).\n", entity_id.c_str(), type.c_str());
+                    continue;
+                }
+
+                // Registry-created. For UNIQUE types that already exist this
+                // returns the existing instance so the data below overwrites it.
+                Component* created = go->addComponent(type);
+                if (!created) {
+                    std::fprintf(stderr,
+                                "[SceneManager] Entity '%s': component '%s' could not "
+                                "be created.\n", entity_id.c_str(), type.c_str());
+                    continue;
+                }
+
+                // ---- 5) Apply the component's `data` block ---------------------
+                const nlohmann::json data =
+                    comp.contains("data") ? comp["data"] : nlohmann::json::object();
+                applyComponentData(*created, data, entity_id);
+            }   // <-- cierra el `for`  (faltaba en tu pegado)
+        };      // <-- cierra el lambda
+
+        // Shared helper: same attach+data path used by both the prefab list and
+        // the level's own list, so overrides behave identically everywhere.
+        attachComponentList(*go, prefabComponents, entity_id);  // base (prefab)
+        attachComponentList(*go, ownComponents,    entity_id);  // overrides (level)
+
+        return true;
+    }
 
 } // namespace
 
@@ -380,14 +555,23 @@ bool SceneManager::runScene(Scene* scene, const std::string& key){
                     "top-level 'game_objects' array.\n", key.c_str());
         return false;
     }
+    
     const nlohmann::json& entities = level["game_objects"];
+
+
+    // ---- 5b) Load every prefab ONCE (SHORT name -> components array) -------
+    // Prefabs are shared, scene-independent component templates; loading them
+    // per scene keeps the map fresh for the current project layout.
+    const std::unordered_map<std::string, nlohmann::json> prefabs =
+        loadPrefabComponents(*resources);
+
 
     // ---- 6) Build entity by entity ----------------------------------------
     // A failed entity is skipped and reported; loading continues so one typo
     // does not blank out the whole level (useful while iterating on level data).
     std::size_t loaded = 0;
     for (std::size_t i = 0; i < entities.size(); ++i) {
-        if (buildEntity(*scene, entities[i], i)) ++loaded;
+        if (buildEntity(*scene, entities[i], i, prefabs)) ++loaded;
     }
 
     // std::printf("[SceneManager] Loaded %zu/%zu entities from level '%s'.\n",
@@ -396,6 +580,83 @@ bool SceneManager::runScene(Scene* scene, const std::string& key){
 return true;
 
 }
+
+/* See scene_manager.h for the contract. Implementation notes:
+   1) Prefabs are discovered with the SAME ResourcesManager scan the level
+      loader uses; we reuse loadPrefabComponents() so the parse/lookup logic
+      is identical and no second code path exists.
+   2) The prefab's own components are attached first, then the x/y passed
+      here are forced onto the Transform so runtime positioning wins
+      (Instantiate(prefab, position)).
+*/
+GameObject* SceneManager::instantiatePrefab(const std::string& prefabName,
+                                            const std::string& entityId,
+                                            float x,
+                                            float y) {
+    // ---- 0) Resources (same dependency as runScene) ------------------------
+    ResourcesManager* resources = World::instance().getResourcesManager();
+    if (!resources) {
+        std::fprintf(stderr,
+                     "[SceneManager] instantiatePrefab('%s') failed: no "
+                     "ResourcesManager registered in World.\n",
+                     prefabName.c_str());
+        return nullptr;
+    }
+
+    // ---- 1) Ensure Python scripts are registered (same as runScene) --------
+    registerPythonScripts(*resources);
+
+    // ---- 2) Target scene: always the ACTIVE scene --------------------------
+    Scene* scene = World::instance().getActiveScene();
+    if (!scene) {
+        std::fprintf(stderr,
+                     "[SceneManager] instantiatePrefab('%s') failed: no active "
+                     "scene.\n", prefabName.c_str());
+        return nullptr;
+    }
+
+    // ---- 3) Load the prefab map and find the requested prefab --------------
+    // Reuses the level loader's discovery; loading the map per call keeps it
+    // fresh after prefab files change during iteration. (If this ever becomes
+    // hot, cache the map and invalidate on scene load.)
+    const std::unordered_map<std::string, nlohmann::json> prefabs =
+        loadPrefabComponents(*resources);
+
+    auto it = prefabs.find(prefabName);
+    if (it == prefabs.end()) {
+        std::fprintf(stderr,
+                     "[SceneManager] instantiatePrefab('%s') failed: prefab not "
+                     "found (check <assetsRoot>/prefabs/<name>.json and its "
+                     "casing).\n", prefabName.c_str());
+        return nullptr;
+    }
+    const nlohmann::json& prefabComponents = it->second;   // an array
+
+    // ---- 4) Spawn the GameObject at (x,y) ----------------------------------
+    GameObject* go = scene->createGameObject(entityId, x, y);
+    if (!go) {
+        std::fprintf(stderr,
+                     "[SceneManager] instantiatePrefab('%s') failed: "
+                     "createGameObject('%s') failed.\n",
+                     prefabName.c_str(), entityId.c_str());
+        return nullptr;
+    }
+
+    // ---- 5) Attach the prefab's components --------------------------------
+    attachComponentList(*go, prefabComponents, entityId);
+
+    // ---- 6) Force the runtime position: x/y wins over the prefab's Transform
+    // createGameObject() already positioned the Transform at (x,y); the prefab
+    // may carry its own Transform data which attachComponentList() just
+    // applied, so we re-apply (x,y) here to guarantee the caller's position
+    // wins. Rotation/scale from the prefab are kept.
+    if (Transform* t = go->getComponent<Transform>()) {
+        t->setPosition(x, y);
+    }
+
+    return go;
+}
+
         
     
 } // namespace aurora

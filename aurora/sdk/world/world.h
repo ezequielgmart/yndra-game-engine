@@ -7,6 +7,17 @@
 #include "components/colliders/layer.h" 
 #include "scene/scene.h" 
 
+struct ProjectConfigData {
+    std::string project_name;
+    int width = 0;
+    int height = 0;
+    std::string game_scene_boot;
+    std::string assets_root = "assets";
+    std::string levels_root = "levels";
+    std::string config_root = "config";
+
+};
+
 /*
     FROZEN SCENE QUERIES (Python bridge relies on these signatures):
     getScenes(), getActiveScene(), findSceneByName(const std::string&),
@@ -75,11 +86,25 @@ namespace aurora {
         void setProjectConfigRoot(const std::string& root);  
         void setInput(IInput* input) { _input = input; }
         void setResourcesManager(ResourcesManager* resources);     
+
+        // --- Config-driven setters ---
+        void setProjectName(const std::string& name);
+        void setGameSceneBootKey(const std::string& key);
+
+        // --- Config-driven getters ---
+        const std::string& getProjectName() const;
+        const std::string& getGameSceneBootKey() const;
+
+
         void clearDebugConsole(); 
+
         
         // getters       
         const std::vector<std::unique_ptr<Scene>>& getScenes() const;
         
+        // --- One-shot helper (loader parses project.json into ProjectConfigData, then calls this) ---
+        void applyProjectConfig(const ProjectConfigData& cfg);
+
         Scene* getActiveScene() const;
         Scene* findSceneByName(const std::string& key) const;
 
@@ -103,10 +128,15 @@ namespace aurora {
         IInput* _input = nullptr;        // borrowed (engine-owned)
         bool debug_mode_on = false;
         bool dev_mode = true;
-        std::vector<int> display = {0, 0};
+        
+        /* project config info from the project json */
         std::string assets_root = "assets";
         std::string levels_root = "levels";
         std::string project_config_root = "config";
+        std::string project_name = "Aurora engine"; 
+        std::string game_scene_boot_key = "bootstrap";
+        std::vector<int> display = {0, 0};
+
         ResourcesManager* _resources = nullptr;  // borrowed (Runtime-owned)
         
         // Bitmask per layer: bit b set in mask_[a] <=> a collides with b.

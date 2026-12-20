@@ -9,57 +9,50 @@
 
 // ------ Singleton ---------------------
 #include "world/world.h"
-
-
+#include "data/resource_manager.h" 
+#include <iostream>
+#include <string> 
 
 int main(int argc, char* argv[]) {
     (void)argc; (void)argv;
-
-    // TOOD: move w/h to config or project.json file
-    const int WIDTH = 800, HEIGHT = 600;
-
-    aurora::World::instance().setDisplay( WIDTH, HEIGHT);
-
+    
     SDLRenderer renderer;
-    if (!renderer.init("Aurora engine", WIDTH, HEIGHT))
+
+
+
+    aurora::World::instance().setProjectConfigRoot(
+        "../examples/brick_breakers/config");
+
+    ProjectConfigData cfg;
+    {
+        aurora::ResourcesManager earlyResources(renderer);
+        if (!earlyResources.loadProjectConfig(cfg)) {
+            std::fprintf(stderr,
+                "[main] project.json could not be loaded; using World defaults.\n");
+        } else {
+            aurora::World::instance().applyProjectConfig(cfg);
+        }
+    }
+
+    const std::vector<int> display = aurora::World::instance().getDisplay();
+    const int WIDTH  = (display.size() == 2 && display[0] > 0) ? display[0] : 800;
+    const int HEIGHT = (display.size() == 2 && display[1] > 0) ? display[1] : 600;
+
+    const std::string title = aurora::World::instance().getProjectName();
+
+    if (!renderer.init(title.c_str(), WIDTH, HEIGHT))
         return 1;
 
     aurora::SDLInput input;
 
-    // (TODO: this should came from a config.json/project.json file with all of the project settings and config) 
-    aurora::World::instance().setAssetsRoot(
-        "../examples/brick_breakers/assets"); 
-
-    aurora::World::instance().setLevelsRoot(
-        "../examples/brick_breakers/levels");
-        
-    aurora::World::instance().setProjectConfigRoot(
-        "../examples/brick_breakers/config");
-
-    // 3) Build the level from JSON instead of the hardcoded builder.
-    //    Paths are relative to the working directory of the process
-    //    (build/ when launched via build.py). Keep the absolute path here until
-    //    an asset-root resolution step exists.
-    
-
     aurora::Runtime runtime{/* IRenderer* */ &renderer};
-    
     
     aurora::World::instance().setInput(&input); // <--  inject BEFORE creating objects
 
-
-    // scene.setInput(&input);        
-
-
-    // if (runtime.resources()) {
-    //     aurora::SceneManager::loadScene("level_1");
-    // } else {
-    //     // No renderer -> no ResourcesManager -> can't resolve level bytes.
-    //     std::fprintf(stderr, "[main] No ResourcesManager; level not loaded.\n");
-    // }
+    
+    std::cout << "[Aurora Engine -> Running]: " << title << '\n';
 
 
-    // brick_breakers::buildLevel1(scene);         // <-- now every GameObject gets the input
     runtime.run();
 
     renderer.shutdown();

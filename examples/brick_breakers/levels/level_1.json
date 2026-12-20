@@ -67,28 +67,11 @@
       ]
     },
     {
-      "entity_id": "ball-1",
-      "components": [
-        {
-          "type": "Transform",
-          "data": { "x": 400.0, "y": 530.0, "rotation": 0.0, "scale": 1.0 }
-        },
-        {
-          "type": "SpriteRender",
-          "data": {
-            "sprite": "ball_white_25x25",
-            "width": 25.0,
-            "height": 25.0
-          }
-        },
-        { "type": "CircleCollider", "data": { "radius": 9.5, "layer": "Player" } },
-        {
-          "type": "Body2D",
-          "data": { "is_kinematic": true, "velocity_x": 0.0, "velocity_y": 0.0 }
-        },
-        
-        { "type": "BallMotor", "data": {} }
-      ]
+        "entity_id": "ball-1",
+        "prefab": "Ball",
+        "components": [
+          { "type": "Transform", "data": { "x": 400.0, "y": 530.0, "rotation": 0.0, "scale": 1.0 } }
+        ]
     }
   ]
 }

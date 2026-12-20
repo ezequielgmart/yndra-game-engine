@@ -1,6 +1,8 @@
 #include "components/registry/component_registry.h" 
 #include "components/scripting/script_behaviour.h"
 
+#include "world/world.h" 
+
 #include <cstdio>
 #include <exception>
 
@@ -43,66 +45,98 @@ void ScriptBehaviour::cacheCallable(py::object& slot, const char* methodName, py
     slot = fetchMethod(instance, methodName);
 }
 
-void ScriptBehaviour::loadScript(const std::string& name) {
-    // Idempotency: if already loaded, do not re-import.
+void ScriptBehaviour::loadScript(const std::string& moduleName,
+                                 const std::string& typeName) {
     if (isLoaded()) {
         return;
     }
 
-    // Record the bound name BEFORE the import attempt so hasScript()/getTypeName()
-    // are meaningful even if the import fails (the factory still knows what it
-    // was supposed to load, which makes diagnostics clearer).
-    script_name_ = name;
+    script_name_ = typeName;
 
     try {
-        // 1) Import the module by name (sys.path contains the scripts dir).
-        //    Convention: file stem == module name == Python class name, all in
-        //    PascalCase ("BallMotor.py" -> module BallMotor -> class BallMotor).
-        py::module_ module = py::module_::import(name.c_str());
+        // ---------------------------------------------------------------
+        // Import the script by its exact FILE PATH through importlib.util.
+        // Why not py::module_::import("objs/BallMotor")?
+        //   Python's import machinery treats the argument as a dotted module
+        //   name, so a '/' inside it is NOT interpreted as a sub-path and
+        //   raises ModuleNotFoundError. Loading by file location bypasses
+        //   dotted-name resolution entirely: no __init__.py, no package
+        //   rules, works for any folder depth.
+        //
+        // moduleName is "objs/BallMotor" (relative to scripts/). We build the
+        // absolute path from <assetsRoot>/scripts/ + moduleName + ".py".
+        // ---------------------------------------------------------------
+        std::string filePath = World::instance().getAssetsRoot();
+        if (!filePath.empty() && filePath.back() != '/') filePath += '/';
+        filePath += "scripts/";
+        filePath += moduleName;
+        filePath += ".py";
 
-        // 2) Resolve the class: same name as the module, no transformation.
-        py::object cls = module.attr(name.c_str());
+        py::dict globals = py::globals();  // not used; kept for clarity only
+        (void)globals;
 
-        // 3) Instantiate it. Convention: scripts use a no-arg constructor and
-        //    read their data from `self.game_object`.
+        py::object importlibUtil = py::module_::import("importlib.util");
+        py::object spec = importlibUtil.attr("spec_from_file_location")(
+            py::str(typeName),            // module name (short name is fine)
+            py::str(filePath)
+        );
+
+        if (spec.is_none()) {
+            std::fprintf(stderr,
+                "[ScriptBehaviour] Could not create module spec for '%s' (%s).\n",
+                typeName.c_str(), filePath.c_str());
+            return;
+        }
+
+        py::object moduleFromSpec = importlibUtil.attr("module_from_spec")(spec);
+
+        // Execute the module body (defines the class). This is the step that
+        // actually runs the .py file.
+        py::object loader = spec.attr("loader");
+        loader.attr("exec_module")(moduleFromSpec);
+
+        // 2) Resolve the class: class name == short type name.
+        py::object cls = moduleFromSpec.attr(typeName.c_str());
+
+        // 3) Instantiate.
         py_instance_ = cls();
 
-        // 4) inject the owner GameObject ONCE.
+        // 4) Inject owner GameObject ONCE.
         py_instance_.attr("game_object") = py::cast(getOwner());
 
-        // 5) Cache callables. If the script doesn't define a hook, the slot is
-        //    None and the forward is a single `if` (near-zero cost).
-        cacheCallable(py_on_init_,          "on_init",           py_instance_);
-        cacheCallable(py_on_enable_,        "on_enable",         py_instance_);
-        cacheCallable(py_on_disable_,       "on_disable",        py_instance_);
-        cacheCallable(py_on_destroy_,       "on_destroy",        py_instance_);
-        cacheCallable(py_on_update_,        "on_update",         py_instance_);
-        cacheCallable(py_on_fixed_update_,  "on_fixed_update",   py_instance_);
-        cacheCallable(py_on_collision_enter_,"on_collision_enter", py_instance_);
-        cacheCallable(py_on_trigger_enter_, "on_trigger_enter",  py_instance_);
-        cacheCallable(py_on_trigger_exit_,  "on_trigger_exit",   py_instance_);
+        // 5) Cache hooks (unchanged).
+        cacheCallable(py_on_init_,           "on_init",             py_instance_);
+        cacheCallable(py_on_enable_,         "on_enable",           py_instance_);
+        cacheCallable(py_on_disable_,        "on_disable",          py_instance_);
+        cacheCallable(py_on_destroy_,        "on_destroy",          py_instance_);
+        cacheCallable(py_on_update_,         "on_update",           py_instance_);
+        cacheCallable(py_on_fixed_update_,   "on_fixed_update",     py_instance_);
+        cacheCallable(py_on_collision_enter_,"on_collision_enter",  py_instance_);
+        cacheCallable(py_on_trigger_enter_,  "on_trigger_enter",    py_instance_);
+        cacheCallable(py_on_trigger_exit_,   "on_trigger_exit",     py_instance_);
 
-        // 6) The Python on_init is called ONCE, immediately after creation.
+        // 6) on_init once, immediately.
         if (py_on_init_.ptr() != nullptr) {
             py_on_init_();
         }
 
-        // 7) Also run the Python on_enable once, so the script lifecycle matches
-        //    the C++ contract for a freshly added component.
+        // 7) on_enable once (lifecycle contract).
         if (py_on_enable_.ptr() != nullptr) {
             py_on_enable_();
         }
 
     } catch (py::error_already_set& e) {
-        std::fprintf(stderr, "[ScriptBehaviour] Python error while loading '%s': %s\n",
-                     name.c_str(), e.what());
+        std::fprintf(stderr,
+            "[ScriptBehaviour] Python error while loading '%s' (module '%s'): %s\n",
+            typeName.c_str(), moduleName.c_str(), e.what());
         py_instance_ = py::object();
         py_on_init_ = py_on_enable_ = py_on_disable_ = py_on_destroy_ = py::object();
         py_on_update_ = py_on_fixed_update_ = py_on_collision_enter_ = py::object();
         py_on_trigger_enter_ = py_on_trigger_exit_ = py::object();
     } catch (const std::exception& e) {
-        std::fprintf(stderr, "[ScriptBehaviour] C++ error while loading '%s': %s\n",
-                     name.c_str(), e.what());
+        std::fprintf(stderr,
+            "[ScriptBehaviour] C++ error while loading '%s' (module '%s'): %s\n",
+            typeName.c_str(), moduleName.c_str(), e.what());
     }
 }
 

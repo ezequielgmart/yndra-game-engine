@@ -1,0 +1,8 @@
+{
+  "components": [
+    { "type": "Transform", "data": { "x": 0.0, "y": 0.0, "rotation": 0.0, "scale": 1.0 } },
+    { "type": "SpriteRender", "data": { "sprite": "block_blue", "width": 66.0, "height": 30.0 } },
+    { "type": "BoxCollider", "data": { "width": 59.4, "height": 27.0 } },
+    { "type": "BrickHealth", "data": {} }
+  ]
+}
