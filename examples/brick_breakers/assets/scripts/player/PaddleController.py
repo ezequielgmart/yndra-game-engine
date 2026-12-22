@@ -4,7 +4,7 @@ SPEED_PER_SECOND = 500.00
 
 K_MIN_X = 75.00 
 
-K_MAX_X = 710.00
+K_MAX_X = 830.00
 
 class PaddleController(aurora.CustomBehaviour): 
 

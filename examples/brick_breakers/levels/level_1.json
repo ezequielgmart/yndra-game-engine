@@ -15,33 +15,33 @@
       ]
     },
     {
-      "entity_id": "wall-1",
+      "entity_id": "wall-top-1",
       "components": [
         {
           "type": "Transform",
           "data": { "x": 395.0, "y": 0.0, "rotation": 0.0, "scale": 1.0 }
         },
-        { "type": "BoxCollider", "data": { "width": 805.0, "height": 1.0 } }
+        { "type": "BoxCollider", "data": { "width": 1000, "height": 1.0 } }
       ]
     },
     {
-      "entity_id": "wall-2",
+      "entity_id": "wall-left-1",
       "components": [
         {
           "type": "Transform",
           "data": { "x": 0.0, "y": 100.0, "rotation": 0.0, "scale": 1.0 }
         },
-        { "type": "BoxCollider", "data": { "width": 1.0, "height": 1000.0, "layer": "Wall" } }
+        { "type": "BoxCollider", "data": { "width": 1.0, "height": 1600.0, "layer": "Wall" } }
       ]
     },
     {
-      "entity_id": "wall-3",
+      "entity_id": "wall-right-1",
       "components": [
         {
           "type": "Transform",
-          "data": { "x": 800.0, "y": 100.0, "rotation": 0.0, "scale": 1.0 }
+          "data": { "x": 900.0, "y": 100.0, "rotation": 0.0, "scale": 1.0 }
         },
-        { "type": "BoxCollider", "data": { "width": 1.0, "height": 1000.0 } }
+        { "type": "BoxCollider", "data": { "width": 1.0, "height": 1600.0 } }
       ]
     },
     {
@@ -49,16 +49,16 @@
       "components": [
         {
           "type": "Transform",
-          "data": { "x": 400.0, "y": 550.0, "rotation": 0.0, "scale": 1.0 }
+          "data": { "x": 400.0, "y": 850.0, "rotation": 0.0, "scale": 1.0 }
         },
          
-        { "type": "BoxCollider", "data": { "width": 125.00, "height": 10.00 } },
+        { "type": "BoxCollider", "data": { "width": 200.00, "height": 20.00 } },
         {
           "type": "SpriteRender",
           "data": {
             "sprite": "paddle_white_125x25",
-            "width": 125.0,
-            "height": 10.0
+            "width": 200.0,
+            "height": 20.0
           }
         },
         { "type": "PaddleController", "data": {} }
@@ -70,8 +70,27 @@
         "entity_id": "ball-1",
         "prefab": "Ball",
         "components": [
-          { "type": "Transform", "data": { "x": 400.0, "y": 530.0, "rotation": 0.0, "scale": 1.0 } }
+          { "type": "Transform", "data": { "x": 400.0, "y": 818.0, "rotation": 0.0, "scale": 1.0 } }
         ]
+    },
+ {
+      "entity_id": "hud_score",
+      "components": [
+        {
+          "type": "Transform",
+          "data": { "x": 125.0, "y": 20.0, "rotation": 0.0, "scale": 1.0 }
+        },
+        { "type": "TextRenderer",
+          "data": {
+            "text": "Lives: 1",
+            "font_key": "fonts/press_start",
+            "font_size": 16,
+            "color": [255, 255, 255, 255]
+          }
+        },
+        { "type": "HudLives", "data": {} }
+
+      ]
     }
   ]
 }

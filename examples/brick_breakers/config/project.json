@@ -18,6 +18,8 @@
         "BallLostEvent":  { "payload": { "remainingLives": "int" } },
         "BrickHitEvent":  { "payload": { "brick": "gameobject" } },
         "PlayerDiedEvent":{ "payload": {} },
-        "GameOver":       { "payload": {} }
+        "GameOver":       { "payload": {} },
+        "LivesChanged":    { "payload": { "lives": "int" } },
+        "LivesSyncRequest":{ "payload": {} }
     }
 }

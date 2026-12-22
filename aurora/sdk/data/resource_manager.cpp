@@ -100,6 +100,72 @@ namespace aurora {
         return handle;
     }
 
+       // ---------------------------------------------------------------------
+    //  loadFont: logical key + size -> FontHandle (cached)
+    // ---------------------------------------------------------------------
+    FontHandle ResourcesManager::loadFont(const std::string& fontKey, int fontSize) {
+        // 1) Cache hit: same (key, size) -> same FontHandle, no re-parse.
+        //    Compose a compound key using '|' as the separator (safe for file
+        //    stems — see comment on the field in resource_manager.h).
+        const std::string cacheKey = fontKey + "|" + std::to_string(fontSize);
+        auto it = fontCache_.find(cacheKey);
+        if (it != fontCache_.end()) return it->second;
+
+        // 2) Resolve RAW BYTES by mode (same shape as loadTexture).
+        std::vector<uint8_t> bytes;
+        if (World::instance().getDevMode()) {
+            bytes = readFileToBuffer(devFontPathFor(fontKey));
+        } else {
+            // RELEASE: TODO(pack) — extract font bytes from the pack, keyed by
+            // "<fontKey>:<size>" (size matters: same font at a larger size may
+            // have been pre-baked by the cooker).
+            // bytes = pack_.extract("fonts/" + cacheKey + ".ttf");
+        }
+
+        if (bytes.empty()) {
+            std::fprintf(stderr,
+                         "[ResourcesManager] Failed to load font '%s' (size %d).\n",
+                         fontKey.c_str(), fontSize); 
+            return 0;
+        }
+
+        // 3) Upload through the abstract renderer (no paths cross this line).
+        //    The renderer receives raw .ttf bytes + the point size and returns
+        //    a FontHandle it owns internally. Same shape as loadTexture's
+        //    createTextureFromMemory call below.
+        FontHandle handle =
+            renderer_.createFontFromMemory(bytes.data(), bytes.size(), fontSize);
+
+        if (handle == 0) {
+            std::fprintf(stderr,
+                         "[ResourcesManager] Renderer rejected font '%s' (size %d).\n",
+                         fontKey.c_str(), fontSize);
+            return 0;
+        }
+
+        // 4) Cache and return. The handle is valid until clear().
+        fontCache_[cacheKey] = handle;
+        return handle;
+    }
+
+    // ---------------------------------------------------------------------
+    //  devFontPathFor: DEV-only logical key -> on-disk font path.
+    //  Convention: <assetsRoot>/<key>[.ttf]  (extension appended if missing).
+    //  Mirrors devPathFor (textures) but with ".ttf" instead of ".png"/".bmp".
+    // ---------------------------------------------------------------------
+    std::string ResourcesManager::devFontPathFor(const std::string& key) {
+        std::string path = World::instance().getAssetsRoot();
+        if (!path.empty() && path.back() != '/') path += '/';
+        path += key;
+
+        // Append .ttf only if the key does not already carry the extension.
+        const bool hasExt =
+            (key.size() >= 4 && key.compare(key.size() - 4, 4, ".ttf") == 0);
+        if (!hasExt) path += ".ttf";
+
+        return path;
+    }
+
     std::string ResourcesManager::devPathFor(const std::string& key) {
         // Single source of truth for the dev on-disk layout:
         //   <assetsRoot>/<key>[.png]
@@ -661,11 +727,21 @@ namespace aurora {
         return root + "project.json";
     }
 
+
     void ResourcesManager::clear() {
+        // Textures: destroy every cached handle, then empty the map.
         for (const auto& [path, handle] : textureCache_) {
             renderer_.destroyTexture(handle);
         }
         textureCache_.clear();
+
+        // Fonts: same pattern — the renderer owns the GPU/freetype resource,
+        // we just hold the handles. Destroy in the same call so shutdown is
+        // one shot and the ResourceManager is left in a clean state.
+        for (const auto& [key, handle] : fontCache_) {
+            renderer_.destroyFont(handle);
+        }
+        fontCache_.clear();
     }
 
 } // namespace aurora

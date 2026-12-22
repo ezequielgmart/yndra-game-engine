@@ -10,6 +10,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 find_package(SDL2 CONFIG REQUIRED)
 find_package(SDL2_image CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
+find_package(SDL2_ttf REQUIRED)
 
 # 2. Python embedding (pybind11) ----------------------------------------------
 # IMPORTANT: force the mingw64 Python. The `py -3` / python.org install uses
@@ -56,6 +57,7 @@ target_link_libraries(aurora PRIVATE
     SDL2::SDL2main
     SDL2::SDL2
     SDL2_image::SDL2_image
+    SDL2_ttf::SDL2_ttf
     nlohmann_json::nlohmann_json
     pybind11::embed
     Python3::Python

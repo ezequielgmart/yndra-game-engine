@@ -1,6 +1,8 @@
 """
-    ball_motor.py
-    -------------
+
+    ---------------------------------------
+        ball_motor.py
+    ---------------------------------------
     Python port of the C++ BallMotor behaviour  .
 
     Two states, mirroring the C++ behaviour:
@@ -18,16 +20,16 @@
 import aurora
 import math
 
-LAUNCH_SPEED = 500.0
+LAUNCH_SPEED = 700.0
 LAUNCH_ANGLE = 0.30
 
 MIN_BOUNCE_SPEED = 400.0
-MAX_BOUNCE_SPEED = 480.0
+MAX_BOUNCE_SPEED = 600.0
 MIN_UP_ANGLE = math.radians(15.0)
 MAX_UP_ANGLE = math.radians(60.0)
 SPIN_INFLUENCE = 0.35
 
-OUT_DISPLAY_Y = 700
+OUT_DISPLAY_Y = 1000
 
 class BallMotor(aurora.CustomBehaviour):
 
@@ -59,7 +61,7 @@ class BallMotor(aurora.CustomBehaviour):
         self._prev_r = False
 
 
-    # ---------------------------------------------------------------- update
+    # ---- update ------------------------------------------------------------ 
     def on_update(self, dt):
         t = self.game_object.get_transform()
 
@@ -70,21 +72,28 @@ class BallMotor(aurora.CustomBehaviour):
             self.follow_the_paddle(t)
 
 
-        # --- Input query: Space to shoot --------------------------------------
-        if aurora.Input.is_key_down(aurora.Key.Up):
-            self.shoot_the_ball()
+        # --- Input query: shoot --------------------------------------
+        if self.is_attached: 
+            if aurora.Input.is_key_down(aurora.Key.Up):
+
+                print("[BallMotor] Up is HELD this frame (true)")
+                self.shoot_the_ball()
+            else:
+                print("[BallMotor] Up is NOT down")
 
         if not self.ball_is_out_of_bounds: 
 
             self.ball_is_out_of_bounds_watcher(t)
 
-    # ------------------------------------------------------------- lifecycle
+    # -- lifecycle ----------------------------------------------------------- 
     def on_enable(self):
         print("[BallMotor.py] on_enable")
 
-    # -------------------------------------------------------------- collision
+    # --- collision ----------------------------------------------------------- 
     def on_collision_enter(self, other):
-
+        if self.is_attached:
+            return
+    
         if self.paddle is None or other.get_id() != self.paddle.get_id():
             return
         
@@ -150,6 +159,7 @@ class BallMotor(aurora.CustomBehaviour):
     def reset_to_attached(self, _transform):
         self.is_attached = True
         self.ball_is_out_of_bounds = False
+        
 
         if self.paddle is not None:
             paddle_t = self.paddle.get_transform()
@@ -159,7 +169,7 @@ class BallMotor(aurora.CustomBehaviour):
                 # Mirror the C++ "paddle_t->getY() - 16.0f" offset (ball sits on top).
                 _transform.set_position(
                     paddle_t.get_x(),
-                    paddle_t.get_y() - 16.0
+                    paddle_t.get_y() - 30.0
                 )
 
         # Re-enter ATTACHED physics state: kinematic so physics ignores it,

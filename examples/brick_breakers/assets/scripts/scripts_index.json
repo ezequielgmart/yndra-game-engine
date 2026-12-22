@@ -2,6 +2,7 @@
   "folders": [
     "objs",
     "player",
+    "ui",
     "_core",
     "objs/ball",
     "objs/brick"
@@ -19,6 +20,12 @@
       "module": "_core/Level1Manager",
       "name": "Level1Manager",
       "path": "_core/Level1Manager.py"
+    },
+    {
+      "folder": "ui",
+      "module": "ui/HudLives",
+      "name": "HudLives",
+      "path": "ui/HudLives.py"
     },
     {
       "folder": "player",

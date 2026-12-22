@@ -13,6 +13,7 @@
 #include "components/colliders/box_collider.h"
 #include "components/colliders/circle_collider.h"
 #include "components/render/sprite_render.h" 
+#include "components/render/text_render.h"  
 
 // --------------- Modules
 #include "game_objects/game_object.h"
@@ -280,6 +281,9 @@ PYBIND11_EMBEDDED_MODULE(aurora, m) {
         .def("get_sprite_render", [](aurora::GameObject& go) {
             return go.getComponent<aurora::SpriteRender>();
         }, py::return_value_policy::reference)
+        .def("get_text_render", [](aurora::GameObject& go) {
+            return go.getComponent<aurora::TextRenderer>();
+        }, py::return_value_policy::reference)
         // Mark this entity as persistent across scene reloads (no-op if already set).
         .def("get_circle_collider", [](aurora::GameObject& go) {
             return go.getComponent<aurora::CircleCollider>();
@@ -384,6 +388,34 @@ PYBIND11_EMBEDDED_MODULE(aurora, m) {
 
     py::class_<aurora::CircleCollider, aurora::Component>(m, "CircleCollider")
     .def("get_radius", &aurora::CircleCollider::getRadius);
+
+    // --- TextRenderer --------------------------------------------------
+    // Same getter/setter pattern as SpriteRender. The color is exposed as
+    // four separate RGBA ints (0-255) via a lambda wrapper so scripts can
+    // call `tr.set_color(255, 0, 0, 255)` without having to build a Color
+    // object first. No getter for color is exposed: scripts generally
+    // write the color, not read it back.
+    py::class_<aurora::TextRenderer, aurora::Component>(m, "TextRenderer")
+        .def("set_text",      &aurora::TextRenderer::setText)
+        .def("get_text",      &aurora::TextRenderer::getText)
+        .def("set_font_key",  &aurora::TextRenderer::setFontKey)
+        .def("get_font_key",  &aurora::TextRenderer::getFontKey)
+        .def("set_font_size", &aurora::TextRenderer::setFontSize)
+        .def("get_font_size", &aurora::TextRenderer::getFontSize)
+        .def("set_color",
+             [](aurora::TextRenderer& tr, int r, int g, int b, int a) {
+                 // The lambda bridges Python's four ints into the single
+                 // aurora::Color POD the C++ setter expects. Casts down to
+                 // uint8_t intentionally: values outside 0-255 wrap, which is
+                 // acceptable for a tint (the caller owns the value).
+                 tr.setColor(aurora::Color{
+                     static_cast<uint8_t>(r),
+                     static_cast<uint8_t>(g),
+                     static_cast<uint8_t>(b),
+                     static_cast<uint8_t>(a)
+                 });
+             },
+             py::arg("r"), py::arg("g"), py::arg("b"), py::arg("a"));
 
     // --- SpriteRender --------------------------------------------------
     // Configurable from Python via the setter pattern (Unity-style). The

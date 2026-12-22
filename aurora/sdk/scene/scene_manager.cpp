@@ -3,11 +3,11 @@
 #include "scene/scene.h"                              
 #include "world/world.h"                              
 #include "utils/json_handler.h"                       
-#include "components/component_base.h"                
-#include "components/registry/component_registry.h"  
-#include "game_objects/game_object.h"                 
+#include "game_objects/game_object.h"       
+#include "data/resource_manager.h"     
+      
+#include "systems/render/render_types.h"  
 
-// Concrete component types whose `data` block needs field-by-field mapping.
 #include "components/transform/transform.h"
 #include "components/render/sprite_render.h"
 #include "components/colliders/collider.h"   
@@ -16,8 +16,9 @@
 #include "components/colliders/circle_collider.h"
 #include "components/body2d/body2d.h"
 #include "components/scripting/script_behaviour.h"
-
-#include "data/resource_manager.h" 
+#include "components/render/text_render.h"     
+#include "components/component_base.h"                
+#include "components/registry/component_registry.h"  
 
 #include <nlohmann/json.hpp>
 #include <cstdio>
@@ -224,6 +225,49 @@ void applyComponentData(Component& component, const nlohmann::json& data,
         }
         s->setWidth(data.value("width",  s->getWidth()));
         s->setHeight(data.value("height", s->getHeight()));
+        return;
+    }
+
+    // ---- TextRenderer ("render" component, text flavor) ---------------------
+    if (auto* tr = dynamic_cast<TextRenderer*>(&component)) {
+        // Text/Render component: all four fields are optional in JSON — the
+        // component keeps its C++ defaults if a field is missing (text_="",
+        // font_key_="", font_size_=16, color_={255,255,255,255}). This lets
+        // authors write minimal entries while tuning in the editor.
+
+        if (data.contains("text") && data["text"].is_string()) {
+            tr->setText(data["text"].get<std::string>());
+        }
+
+        // The font key is a LOGICAL key (e.g. "fonts/Roboto"), NOT a path.
+        // Same contract as SpriteRender::sprite — the ResourceManager is the
+        // only piece that resolves keys to bytes; the component just stores it.
+        if (data.contains("font_key") && data["font_key"].is_string()) {
+            tr->setFontKey(data["font_key"].get<std::string>());
+        }
+
+        if (data.contains("font_size") && data["font_size"].is_number_integer()) {
+            tr->setFontSize(data["font_size"].get<int>());
+        }
+
+        // Color: JSON carries an ARRAY [r, g, b, a] with 4 ints (0-255).
+        // We REQUIRE that exact shape: a partially-valid color would leave
+        // the channels in an inconsistent state. If the JSON provides a wrong
+        // shape we keep the component's current color and log (visible under
+        // debug mode, harmless otherwise).
+        if (data.contains("color") && data["color"].is_array() &&
+            data["color"].size() == 4) {
+            const auto& c = data["color"];
+            if (c[0].is_number_integer() && c[1].is_number_integer() &&
+                c[2].is_number_integer() && c[3].is_number_integer()) {
+                tr->setColor(Color{
+                    static_cast<uint8_t>(c[0].get<int>()),
+                    static_cast<uint8_t>(c[1].get<int>()),
+                    static_cast<uint8_t>(c[2].get<int>()),
+                    static_cast<uint8_t>(c[3].get<int>())
+                });
+            }
+        }
         return;
     }
 

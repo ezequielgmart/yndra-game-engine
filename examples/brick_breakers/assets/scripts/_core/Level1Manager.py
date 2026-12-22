@@ -13,8 +13,8 @@ from objs.brick.BrickSpawner import BRICK_WIDTH, BRICK_HEIGHT
 ROWS = 3
 COLS = 10 
 SPAWNER = BrickSpawner.BrickSpawner()
-ORIGIN_X = 80 
-ORIGIN_Y = 60 
+ORIGIN_X = 100 
+ORIGIN_Y = 100
 
 class Level1Manager(aurora.CustomBehaviour):
 
@@ -27,6 +27,8 @@ class Level1Manager(aurora.CustomBehaviour):
         print("[Level 1 manager] -> loaded")
 
         self.build_brick_grid()
+
+        
 
 
     def build_brick_grid(self): 
