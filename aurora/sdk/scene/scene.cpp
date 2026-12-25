@@ -38,15 +38,35 @@ namespace aurora {
 
 
     void Scene::flushDestroyRequests() {
-        // Remove every GameObject whose destroy was requested. Notify BEFORE
-        // erasing so onDestroy() runs while the object is still fully alive.
+        // First: propagate the destroy request to every descendant of any
+        // object that is being destroyed. We do this in a first pass so that
+        // ordering (parent before/after child in the vector) never matters.
+        for (const auto& obj : gameObjects_) {
+            if (obj && obj->isDestroyRequested()) {
+                requestDestroyTree(obj.get());
+            }
+        }
+
+        // Second: erase everything marked. Notify BEFORE erasing so
+        // onDestroy() runs while the object is still fully alive.
         for (auto it = gameObjects_.begin(); it != gameObjects_.end(); ) {
             if ((*it) && (*it)->isDestroyRequested()) {
-                (*it)->notifyDestroy();           
-                it = gameObjects_.erase(it);     
+                (*it)->notifyDestroy();
+                it = gameObjects_.erase(it);
             } else {
                 ++it;
             }
+        }
+    }
+
+    void Scene::requestDestroyTree(GameObject* obj) {
+        if (!obj) return;
+        obj->requestDestroy();
+        // Copy the children list before recursing: a child's setParent (if any
+        // during teardown) may mutate the vector mid-iteration.
+        const std::vector<GameObject*> kids = obj->getChildren();
+        for (GameObject* child : kids) {
+            requestDestroyTree(child);
         }
     }
 
@@ -80,24 +100,43 @@ namespace aurora {
 
     void Scene::update(float dt) {
         
-        for (const auto& obj : gameObjects_) {
-            obj->update(dt);
+        /* 
+        
+            Iterate BY INDEX and re-read size() each step.
+            
+            Scripts can create GameObjects from onUpdate. A range-for captures begin/end ONCE; the
+            push_back in Scene::createGameObject may reallocate gameObjects_, which leaves that captured end dangling -> undefined behaviour, which surfaced as std::bad_array_new_length a few frames later.
+
+            Index iteration re-reads the CURRENT buffer each step and is safe
+            because during update objects are only APPENDED (never erased).
+
+        
+        */
+                
+        for (std::size_t i = 0; i < gameObjects_.size(); ++i) {
+            if (gameObjects_[i]) gameObjects_[i]->update(dt);
         }
     }
 
 
     void Scene::fixedUpdate(float fixedDt) {
-        //  every Body2D integrates velocity -> Transform.
-        for (const auto& obj : gameObjects_) {
-            obj->fixedUpdate(fixedDt);
+        // Same reasoning as update(): scripts can add GameObjects from
+        // physics/behaviour hooks, so do not hold a range-for iterator.
+        for (std::size_t i = 0; i < gameObjects_.size(); ++i) {
+            if (gameObjects_[i]) gameObjects_[i]->fixedUpdate(fixedDt);
         }
-
     }
 
     void Scene::clearAllObjects() {
-        // Immediate full wipe. Notify each object first, then release them all.
+        // Detach hierarchy links first so no dangling parent_/children_ pointers
+        // survive the destruction.
         for (auto& obj : gameObjects_) {
-            if (obj) obj->notifyDestroy();        
+            if (obj) {
+                if (GameObject* p = obj->getParent()) p->setParent(nullptr);
+            }
+        }
+        for (auto& obj : gameObjects_) {
+            if (obj) obj->notifyDestroy();
         }
         gameObjects_.clear();
     }
@@ -112,11 +151,17 @@ namespace aurora {
         }
     }
 
+
     void Scene::clearAllObjectsExceptDontDestroyOnLoad() {
-        // Wipe everything EXCEPT perpetual objects (DontDestroyOnLoad). Perpetual objects are NOT destroyed -> do NOT notify them.
+        // Same detach pass, limited to non-perpetual objects.
+        for (auto& obj : gameObjects_) {
+            if (obj && !obj->isPerpetual()) {
+                if (GameObject* p = obj->getParent()) p->setParent(nullptr);
+            }
+        }
         for (auto it = gameObjects_.begin(); it != gameObjects_.end(); ) {
             if (*it && !(*it)->isPerpetual()) {
-                (*it)->notifyDestroy();           // NEW: fire onDestroy() once
+                (*it)->notifyDestroy();
                 it = gameObjects_.erase(it);
             } else {
                 ++it;

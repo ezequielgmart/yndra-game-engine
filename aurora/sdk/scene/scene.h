@@ -83,7 +83,8 @@ class IInput;   //  forward declaration; we only store/forward a pointer.
             // rebuilding a level. Equivalent to Unity's SceneManager destroying the scene.
             void clearAllObjects();
             
-            
+            // Marks `obj` AND all its descendants as destroy-requested.
+            static void requestDestroyTree(GameObject* obj);
             void clearAllObjectsExceptDontDestroyOnLoad();
 
         private: 

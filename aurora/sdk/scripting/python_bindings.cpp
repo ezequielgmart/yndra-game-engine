@@ -8,6 +8,8 @@
 // --------------- Components
 #include "components/component_base.h"
 #include "components/transform/transform.h"
+#include "components/transform/rect_transform.h" 
+#include "components/flat/ui_flat.h"     
 #include "components/body2d/body2d.h"
 #include "components/behaviour/custom_behaviour.h"
 #include "components/colliders/box_collider.h"
@@ -239,10 +241,63 @@ PYBIND11_EMBEDDED_MODULE(aurora, m) {
         .def("set_y", &aurora::Transform::setY)
         .def("get_position", &aurora::Transform::getPosition)   // returns tuple via <pybind11/stl.h>
         .def("set_position", &aurora::Transform::setPosition)
+        .def("get_local_position", &aurora::Transform::getLocalPosition)
+        .def("set_local_position", &aurora::Transform::setLocalPosition)
         .def("get_rotation", &aurora::Transform::getRotation)
         .def("set_rotation", &aurora::Transform::setRotation)
         .def("get_scale", &aurora::Transform::getScale)
         .def("set_scale", &aurora::Transform::setScale);
+
+    // ---- RectTransform (inherits Transform: UI rect) ----------------------
+    py::class_<aurora::RectTransform, aurora::Transform>(m, "RectTransform")
+        // anchors
+        .def("get_anchor_min", [](const aurora::RectTransform& rt) {
+            const auto a = rt.getAnchorMin();
+            return std::make_pair(a.x, a.y);
+        })
+        .def("set_anchor_min", [](aurora::RectTransform& rt, float x, float y) {
+            rt.setAnchorMin(aurora::Vec2{ x, y });
+        }, py::arg("x"), py::arg("y"))
+        .def("get_anchor_max", [](const aurora::RectTransform& rt) {
+            const auto a = rt.getAnchorMax();
+            return std::make_pair(a.x, a.y);
+        })
+        .def("set_anchor_max", [](aurora::RectTransform& rt, float x, float y) {
+            rt.setAnchorMax(aurora::Vec2{ x, y });
+        }, py::arg("x"), py::arg("y"))
+        // pivot
+        .def("get_pivot", [](const aurora::RectTransform& rt) {
+            const auto p = rt.getPivot();
+            return std::make_pair(p.x, p.y);
+        })
+        .def("set_pivot", [](aurora::RectTransform& rt, float x, float y) {
+            rt.setPivot(aurora::Vec2{ x, y });
+        }, py::arg("x"), py::arg("y"))
+        // size
+        .def("get_width",  &aurora::RectTransform::getWidth)
+        .def("get_height", &aurora::RectTransform::getHeight)
+        .def("set_size",   &aurora::RectTransform::setSize,
+             py::arg("width"), py::arg("height"))
+        // anchored position (offset from the anchor)
+        .def("get_anchored_position", [](const aurora::RectTransform& rt) {
+            const auto p = rt.getAnchoredPosition();
+            return std::make_pair(p.x, p.y);
+        })
+        .def("set_anchored_position",
+             [](aurora::RectTransform& rt, float x, float y) {
+                 rt.setAnchoredPosition(aurora::Vec2{ x, y });
+             }, py::arg("x"), py::arg("y"));
+
+    // ---- UIFlat (UI canvas root) -----------------------------------------
+    // Marker + UI space size. Scripts can read/change the canvas size, which
+    // re-resolves every RectTransform descendant on the next get_x/get_y.
+    py::class_<aurora::UIFlat, aurora::Component>(m, "UIFlat")
+        .def("get_width",  &aurora::UIFlat::getWidth)
+        .def("get_height", &aurora::UIFlat::getHeight)
+        .def("set_width",  &aurora::UIFlat::setWidth)
+        .def("set_height", &aurora::UIFlat::setHeight)
+        .def("set_size",   &aurora::UIFlat::setSize,
+             py::arg("width"), py::arg("height"));
 
     // ---- Body2D -----------------------------------------------------------
     py::class_<aurora::Body2D, aurora::Component>(m, "Body2D")
@@ -284,6 +339,24 @@ PYBIND11_EMBEDDED_MODULE(aurora, m) {
         .def("get_text_render", [](aurora::GameObject& go) {
             return go.getComponent<aurora::TextRenderer>();
         }, py::return_value_policy::reference)
+        .def("get_rect_transform", [](aurora::GameObject& go) {
+            return go.getComponent<aurora::RectTransform>();
+        }, py::return_value_policy::reference)
+        .def("get_ui_flat", [](aurora::GameObject& go) {
+            return go.getComponent<aurora::UIFlat>();
+        }, py::return_value_policy::reference)
+                // ---- Hierarchy (non-owning links; Scene owns the objects) --------
+        .def("set_parent", [](aurora::GameObject& go, aurora::GameObject* parent) {
+            go.setParent(parent);          // nullptr -> make it a root
+        }, py::arg("parent").none(true))
+        .def("get_parent", [](aurora::GameObject& go) {
+            return go.getParent();
+        }, py::return_value_policy::reference)
+        .def("get_children", [](aurora::GameObject& go) {
+            // Return a plain Python list (copy) so iteration is safe even if
+            // the script re-parents objects during the loop.
+            return go.getChildren();
+        })
         // Mark this entity as persistent across scene reloads (no-op if already set).
         .def("get_circle_collider", [](aurora::GameObject& go) {
             return go.getComponent<aurora::CircleCollider>();

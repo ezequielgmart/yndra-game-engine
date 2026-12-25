@@ -1,11 +1,14 @@
 #include "render.h"
 #include "scene/scene.h"
 #include "game_objects/game_object.h"
+
 #include "components/transform/transform.h"
+#include "components/transform/rect_transform.h"
 #include "components/render/sprite_render.h"
 #include "components/colliders/box_collider.h"      
 #include "components/colliders/circle_collider.h"   
 #include "components/render/text_render.h"    
+
 #include "IRenderer.h"
 #include "data/resource_manager.h" 
 
@@ -31,12 +34,36 @@ namespace aurora {
             //         renders on top — rare but supported)
             // ------------------------------------------------------------------
             if (SpriteRender* sprite = game_object->getComponent<SpriteRender>()) {
-                const float width = sprite->getWidth();
-                const float height = sprite->getHeight();
+                
+                // Size: for a UI node (RectTransform) the rect's size IS the sprite size;
+                // otherwise fall back to the SpriteRender's own width/height (world-space).
+                float width  = sprite->getWidth();
+                float height = sprite->getHeight();
 
-                const float drawX = transform->getX() - width * 0.5f;
-                const float drawY = transform->getY() - height * 0.5f;
+                // drawX/drawY = top-left of the drawn quad.
+                // World-space (no RectTransform): center the sprite on the Transform.
+                float drawX = transform->getX() - width * 0.5f;
+                float drawY = transform->getY() - height * 0.5f;
 
+                if (auto* rt = game_object->getComponent<RectTransform>()) {
+                    const Vec2  piv  = rt->getPivot();
+                    width  = rt->getWidth();
+                    height = rt->getHeight();
+
+                    // RectTransform::getX()/getY() is the resolved WORLD CENTER of the rect.
+                    // Recover the rect's left/bottom (Y up) then place the quad so its own
+                    // pivot aligns with the rect pivot (same math as the text branch).
+                    const float cx = transform->getX();
+                    const float cy = transform->getY();
+                    const float rectLeft   = cx - width  * 0.5f;
+                    const float rectBottom = cy - height * 0.5f;
+                    const float pivotWorldX = rectLeft   + piv.x * width;
+                    const float pivotWorldY = rectBottom + piv.y * height;
+
+                    // Quad top-left = pivotWorld - pivot * quadSize (pivot of quad == rect pivot).
+                    drawX = pivotWorldX - piv.x * width;
+                    drawY = pivotWorldY - piv.y * height;
+                }
                 // The RESOURCE MANAGER resolves the texture (disk in dev mode,
                 // packed .data in release) and caches it by logical key. The
                 // renderer only draws the resulting handle. 0 means "failed".
@@ -82,19 +109,44 @@ namespace aurora {
                 renderer.measureText(text_tex, text_w, text_h);
                 if (text_w <= 0 || text_h <= 0) return;
 
-                // 4) Center the text on the Transform position, matching the
-                //    SpriteRender / BoxCollider convention (Transform = center).
-                //
-                //    Rounding to INTEGER pixels: fractional coordinates cause the
-                //    bitmap glyphs to sample half-pixel boundaries and look blurry.
-                //    The owner's Transform may still be fractional (physics keeps
-                //    sub-pixel accuracy) — we only round at draw time for the text
-                //    pass. Sprites stay un-rounded: they blur gracefully because of
-                //    bilinear filtering, but text bitmaps do not.
-                const float cx = transform->getX();
-                const float cy = transform->getY();
-                const int drawX = static_cast<int>(cx - text_w * 0.5f);
-                const int drawY = static_cast<int>(cy - text_h * 0.5f);
+            // 4) Compute where the text box is drawn.
+            //
+            // If the owner has a RectTransform, the TEXT BOX pivot aligns with the rect
+            // pivot. RectTransform::getX()/getY() already returns the
+            // rect's WORLD center (resolved in Transform::ensureWorld via anchor/pivot/
+            // size), so we recover the rect's pivot point in world and place the text
+            // box so its own (same) pivot sits there.
+            //
+            // Without a RectTransform we keep the old behavior (Transform = center).
+            const float cx = transform->getX();
+            const float cy = transform->getY();
+            float drawXf;
+            float drawYf;
+
+            if (auto* rt = game_object->getComponent<RectTransform>()) {
+                const Vec2  piv   = rt->getPivot();            // 0..1 inside the rect
+                const float rectW = rt->getWidth();
+                const float rectH = rt->getHeight();
+
+                // Rect center is (cx, cy). Recover the rect's pivot point in world (Y up):
+                // rectLeft = cx - rectW/2 ; pivot point = rectLeft + piv.x*rectW
+                // Same on Y.
+                const float pivotWorldX = cx - rectW * 0.5f + piv.x * rectW;
+                const float pivotWorldY = cy - rectH * 0.5f + piv.y * rectH;
+
+                // Place the text box so ITS pivot point (piv.x, piv.y) lands on the rect
+                // pivot point. Text box top-left = pivotWorld - piv * textSize.
+                drawXf = pivotWorldX - piv.x * text_w;
+                drawYf = pivotWorldY - piv.y * text_h;
+            } else {
+                // Fallback: no RectTransform -> center on the Transform, as before.
+                drawXf = cx - text_w * 0.5f;
+                drawYf = cy - text_h * 0.5f;
+            }
+
+            // Round to integer pixels (bitmap glyphs blur on half-pixel boundaries).
+            const int drawX = static_cast<int>(drawXf);
+            const int drawY = static_cast<int>(drawYf);
 
                 const Rect src{ 0.0f, 0.0f, 0.0f, 0.0f };     // 0×0 → full texture
                 const Rect dst{ static_cast<float>(drawX),

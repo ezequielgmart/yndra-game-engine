@@ -16,10 +16,12 @@
 
     "game_events": {
         "BallLostEvent":  { "payload": { "remainingLives": "int" } },
-        "BrickHitEvent":  { "payload": { "brick": "gameobject" } },
+        "BrickHitEvent":  { "payload": {} },
         "PlayerDiedEvent":{ "payload": {} },
         "GameOver":       { "payload": {} },
+        "AllBricksDestroyed": { "payload": {} },
         "LivesChanged":    { "payload": { "lives": "int" } },
+        "ScoreChanged":    { "payload": { "score": "int" } },
         "LivesSyncRequest":{ "payload": {} }
     }
 }

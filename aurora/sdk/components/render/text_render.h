@@ -64,6 +64,9 @@ namespace aurora {
             void setColor(aurora::Color value) { color_ = value; }
             aurora::Color getColor() const     { return color_; }
 
+            void onInit() override;
+
+
         private:
 
             std::string   text_;                       // displayed text

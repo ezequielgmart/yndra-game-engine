@@ -1,19 +1,19 @@
 import aurora
 
-BRICK_WIDTH = 66.0
-BRICK_HEIGHT = 30.0
+BRICK_WIDTH = 90.0
+BRICK_HEIGHT = 40.0
 COLLIDER_COVERAGE_PCT = 0.9
 
-class BrickSpawner(aurora.CustomBehaviour):
 
+def spawn_brick(scene, x: float, y: float, brick_id: str = "brick"):
+    """Spawns one brick from the BrickBase prefab at (x, y) into `scene`.
 
-# TODO: move this to a prefab obj
-    def on_init(self): 
-        pass 
-
-    def spawn_brick(self, scene, x: float, y: float, brick_id: str = "brick"):
-        if scene is None:
-            return None
-        # Instantiate the shared prefab (all components come from Brick.json).
-        # x/y override the prefab's Transform position.
-        return aurora.world.instantiate_prefab("BrickBase", brick_id, x, y)
+    Plain module-level function (not a CustomBehaviour method): spawning does
+    not need a component instance or an owner GameObject, and the engine only
+    injects `game_object` into CustomBehaviour instances IT creates. Manually
+    instantiating BrickSpawner() would produce a behaviour without owner.
+    """
+    if scene is None:
+        return None
+ 
+    return aurora.world.instantiate_prefab("BrickBase", brick_id, x, y)

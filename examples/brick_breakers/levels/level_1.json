@@ -11,7 +11,8 @@
         },
         
         { "type": "Level1Manager", "data": {} },
-        { "type": "LifeSystem", "data": {} }
+        { "type": "LifeSystem", "data": {} },
+        { "type": "ScoreSystem", "data": {} }
       ]
     },
     {
@@ -52,12 +53,12 @@
           "data": { "x": 400.0, "y": 850.0, "rotation": 0.0, "scale": 1.0 }
         },
          
-        { "type": "BoxCollider", "data": { "width": 200.00, "height": 20.00 } },
+        { "type": "BoxCollider", "data": { "width": 180.00, "height": 20.00 } },
         {
           "type": "SpriteRender",
           "data": {
             "sprite": "paddle_white_125x25",
-            "width": 200.0,
+            "width": 180.0,
             "height": 20.0
           }
         },
@@ -66,31 +67,122 @@
 
       ]
     },
-    {
-        "entity_id": "ball-1",
-        "prefab": "Ball",
-        "components": [
-          { "type": "Transform", "data": { "x": 400.0, "y": 818.0, "rotation": 0.0, "scale": 1.0 } }
-        ]
-    },
- {
-      "entity_id": "hud_score",
-      "components": [
-        {
-          "type": "Transform",
-          "data": { "x": 125.0, "y": 20.0, "rotation": 0.0, "scale": 1.0 }
-        },
-        { "type": "TextRenderer",
-          "data": {
-            "text": "Lives: 1",
-            "font_key": "fonts/press_start",
-            "font_size": 16,
-            "color": [255, 255, 255, 255]
-          }
-        },
-        { "type": "HudLives", "data": {} }
-
-      ]
+{
+  "entity_id": "ball-1",
+  "parent": "paddle-1",
+  "prefab": "Ball",
+  "components": [
+    { "type": "Transform", "data": { "x": 0.0, "y": -32.0 } }
+  ]
+},
+{
+  "entity_id": "ui_canvas",
+  "components": [
+    { "type": "Transform",
+      "data": { "x": 450.0, "y": 450.0, "rotation": 0.0, "scale": 1.0 } },
+    { "type": "UIFlat",
+      "data": { "width": 900.0, "height": 900.0 } }
+  ]
+},
+{
+  "entity_id": "hud_score",
+  "parent": "ui_canvas",
+  "components": [
+    { "type": "RectTransform",
+      "data": {
+        "anchors":    { "minX": 0.0, "minY": 0.0, "maxX": 0.0, "maxY": 0.0 },
+        "pivot":      { "x": 0.0, "y": 0.0 },
+        "size":       { "width": 10.0, "height": 40.0 },
+        "anchoredPosition": { "x": 200.0, "y": 20.0 }
+      }
     }
+  ]
+},
+{
+  "entity_id": "score_text_0",
+  "parent": "hud_score",
+  "components": [
+    { "type": "RectTransform",
+      "data": {
+        "anchors":    { "minX": 0.0, "minY": 0.0, "maxX": 0.0, "maxY": 0.0 },
+        "pivot":      { "x": 0.0, "y": 0.0 },
+        "size":       { "width": 10.0, "height": 40.0 },
+        "anchoredPosition": { "x": 720.0, "y": 23.0 }
+      }
+    },
+    {
+      "type": "TextRenderer",
+      "data": {
+        "text": "00000",
+        "font_key": "fonts/press_start",
+        "font_size": 32,
+        "color": [255, 255, 255, 255]
+      }
+    },
+    {"type":"HudScore", "data":{}}
+  ]
+},
+{
+  "entity_id": "hud_lifes",
+  "parent": "ui_canvas",
+  "components": [
+    { "type": "RectTransform",
+      "data": {
+        "anchors":    { "minX": 0.0, "minY": 0.0, "maxX": 0.0, "maxY": 0.0 },
+        "pivot":      { "x": 0.0, "y": 0.0 },
+        "size":       { "width": 10.0, "height": 40.0 },
+        "anchoredPosition": { "x": 20.0, "y": 20.0 }
+      }
+    }
+  ]
+},
+{
+  "entity_id": "life_icon_0",
+  "parent": "hud_lifes",
+  "components": [
+    { "type": "RectTransform",
+      "data": {
+        "anchors":    { "minX": 0.0, "minY": 0.0, "maxX": 0.0, "maxY": 0.0 },
+        "pivot":      { "x": 0.0, "y": 0.0 },
+        "size":       { "width": 35.0, "height": 35.0 },
+        "anchoredPosition": { "x": 20.0, "y": 20.0 }
+      }
+    },
+    { "type": "SpriteRender",
+      "data": { "sprite": "ball_white_25x25", "width": 35.0, "height": 35.0 } }
+  ]
+},
+{
+  "entity_id": "life_icon_1",
+  "parent": "hud_lifes",
+  "components": [
+    { "type": "RectTransform",
+      "data": {
+        "anchors":    { "minX": 0.0, "minY": 0.0, "maxX": 0.0, "maxY": 0.0 },
+        "pivot":      { "x": 0.0, "y": 0.0 },
+        "size":       { "width": 35.0, "height": 35.0 },
+        "anchoredPosition": { "x": 60.0, "y": 20.0 }
+      }
+    },
+    { "type": "SpriteRender",
+      "data": { "sprite": "ball_white_25x25", "width": 35.0, "height": 35.0 } }
+  ]
+},
+{
+  "entity_id": "life_icon_2",
+  "parent": "hud_lifes",
+  "components": [
+    { "type": "RectTransform",
+      "data": {
+        "anchors":    { "minX": 0.0, "minY": 0.0, "maxX": 0.0, "maxY": 0.0 },
+        "pivot":      { "x": 0.0, "y": 0.0 },
+        "size":       { "width": 35.0, "height": 35.0 },
+        "anchoredPosition": { "x": 100.0, "y": 20.0 }
+      }
+    },
+    { "type": "SpriteRender",
+      "data": { "sprite": "ball_white_25x25", "width": 35.0, "height": 35.0 } }
+  ]
+}
   ]
 }

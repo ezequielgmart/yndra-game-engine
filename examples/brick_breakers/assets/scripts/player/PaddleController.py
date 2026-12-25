@@ -1,10 +1,10 @@
 import aurora
 
-SPEED_PER_SECOND = 500.00 
+SPEED_PER_SECOND = 600.00 
 
-K_MIN_X = 75.00 
+K_MIN_X = 100.00 
 
-K_MAX_X = 830.00
+K_MAX_X = 800.00
 
 class PaddleController(aurora.CustomBehaviour): 
 

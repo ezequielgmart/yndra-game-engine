@@ -1,6 +1,12 @@
 #include "game_object.h"
+
 #include "components/component_base.h"
 #include "components/registry/component_registry.h"   
+#include "components/transform/transform.h" 
+#include "components/transform/rect_transform.h" 
+#include "components/flat/ui_flat.h" 
+
+#include <algorithm>  
 #include <cstdio>                            
 #include <typeindex>                         
 #include <typeinfo>                         
@@ -41,6 +47,87 @@ namespace aurora {
     }
 
 
+    void GameObject::setParent(GameObject* newParent) {
+        if (newParent == parent_) return;          // no-op: already there
+
+        // Avoid cycles: the new parent cannot be this object or one of its
+        // descendants (walking up from newParent must not reach `this`).
+        for (GameObject* p = newParent; p != nullptr; p = p->parent_) {
+            if (p == this) {
+                std::fprintf(stderr,
+                    "[GameObject] setParent('%s' -> '%s') rejected: would create a cycle.\n",
+                    name.c_str(), newParent ? newParent->getName().c_str() : "null");
+                return;
+            }
+        }
+
+        // Detach from the old parent's children list.
+        if (parent_) {
+            auto& oldKids = parent_->children_;
+            oldKids.erase(std::remove(oldKids.begin(), oldKids.end(), this),
+                          oldKids.end());
+        }
+
+        parent_ = newParent;
+
+        // Attach to the new parent's children list.
+        if (parent_) {
+            parent_->children_.push_back(this);
+        }
+
+        // The Transform must recompute its world position under the new parent.
+        if (Transform* t = getComponent<Transform>()) {
+            t->onParentChanged();
+        }
+    }
+
+    bool GameObject::hasTransformLike() const {
+        // RectTransform derives from Transform, so a dynamic_cast to Transform
+        // catches BOTH. That is the invariant "one transform per node".
+        return getComponent<Transform>() != nullptr;
+    }
+
+    bool GameObject::hasUIFlatAncestor() const {
+        // Walk up the parent chain (including this node) looking for a UIFlat.
+        // The RectTransform rule: it must be parented, directly or transitively,
+        // under a UIFlat. Starting from `this` lets a UIFlat node itself hold
+        // a RectTransform if desired (same node == its own UI root).
+        const GameObject* cur = this;
+
+        while (cur != nullptr) {
+            if (cur->getComponent<UIFlat>() != nullptr) {
+                return true;
+            }
+            cur = cur->getParent();
+        }
+
+        return false;
+    }
+
+    void GameObject::swapMandatoryTransformForRectTransform() {
+        // Delete only the plain mandatory Transform. If the node already has
+        // a RectTransform (e.g. prefab already brought one), there is nothing
+        // to do: the RectTransform is the "one transform" of the node.
+        if (getComponent<RectTransform>() != nullptr) {
+            return;
+        }
+        Transform* baseTr = getComponent<Transform>();
+        if (!baseTr) {
+            return;
+        }
+
+        // Remove from the vector (find by exact typeid so we don't accidentally
+        // match a RectTransform through the inheritance chain).
+        const std::type_index baseType(typeid(Transform));
+        for (auto it = components_.begin(); it != components_.end(); ++it) {
+            if (*it && std::type_index(typeid(**it)) == baseType) {
+                delete *it;                      // free the mandatory Transform
+                components_.erase(it);           // drop the dangling slot
+                return;
+            }
+        }
+    }
+
     Component* GameObject::addComponent(const std::string& name) {
         std::unique_ptr<Component> component =
             ComponentRegistry::instance().create(name, this);
@@ -52,6 +139,32 @@ namespace aurora {
             return nullptr;
         }
 
+        // "One transform per node" rule for string-based creation.
+        // - "Transform" when a RectTransform is already present: reject
+        //   (the RectTransform is the node's transform — a plain one is below it).
+        // - "RectTransform" when a plain Transform is present:
+        //       * during build: SWAP the mandatory Transform for the RectTransform
+        //         (the loader pre-attaches a Transform that the JSON is about
+        //         to replace).
+        //       * at runtime:  reject (a real "one transform per node" violation).
+        if (name == "Transform" && getComponent<RectTransform>() != nullptr) {
+            return nullptr;
+        }
+        if (name == "RectTransform" && getComponent<RectTransform>() == nullptr) {
+            if (getComponent<Transform>() != nullptr) {
+                if (buildMode_) {
+                    swapMandatoryTransformForRectTransform();
+                } else {
+                    return nullptr;          // runtime violation of the rule
+                }
+            }
+        }
+
+        if (name == "RectTransform" && !buildMode_ && !hasUIFlatAncestor()) {
+            return nullptr;
+        }
+
+        // ... existing unique/type_index/onInit/onEnable logic unchanged ...
         Component* raw = component.get();
         const bool isUnique = ComponentRegistry::instance().isUnique(name);
 

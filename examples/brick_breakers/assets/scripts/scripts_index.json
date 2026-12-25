@@ -4,28 +4,42 @@
     "player",
     "ui",
     "_core",
+    "_core/managers",
+    "_core/systems",
     "objs/ball",
     "objs/brick"
   ],
   "root": "scripts",
   "scripts": [
     {
-      "folder": "_core",
-      "module": "_core/GameManager",
-      "name": "GameManager",
-      "path": "_core/GameManager.py"
+      "folder": "_core/systems",
+      "module": "_core/systems/ScoreSystem",
+      "name": "ScoreSystem",
+      "path": "_core/systems/ScoreSystem.py"
     },
     {
-      "folder": "_core",
-      "module": "_core/Level1Manager",
+      "folder": "_core/managers",
+      "module": "_core/managers/GameManager",
+      "name": "GameManager",
+      "path": "_core/managers/GameManager.py"
+    },
+    {
+      "folder": "_core/managers",
+      "module": "_core/managers/Level1Manager",
       "name": "Level1Manager",
-      "path": "_core/Level1Manager.py"
+      "path": "_core/managers/Level1Manager.py"
     },
     {
       "folder": "ui",
       "module": "ui/HudLives",
       "name": "HudLives",
       "path": "ui/HudLives.py"
+    },
+    {
+      "folder": "ui",
+      "module": "ui/HudScore",
+      "name": "HudScore",
+      "path": "ui/HudScore.py"
     },
     {
       "folder": "player",
