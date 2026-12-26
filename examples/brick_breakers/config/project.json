@@ -18,7 +18,7 @@
         "BallLostEvent":  { "payload": { "remainingLives": "int" } },
         "BrickHitEvent":  { "payload": {} },
         "PlayerDiedEvent":{ "payload": {} },
-        "GameOver":       { "payload": {} },
+        "GameOver":       { "payload": { "score": "int" } },
         "AllBricksDestroyed": { "payload": {} },
         "LivesChanged":    { "payload": { "lives": "int" } },
         "ScoreChanged":    { "payload": { "score": "int" } },

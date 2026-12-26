@@ -25,6 +25,12 @@
     },
     {
       "folder": "_core/managers",
+      "module": "_core/managers/GameOverManager",
+      "name": "GameOverManager",
+      "path": "_core/managers/GameOverManager.py"
+    },
+    {
+      "folder": "_core/managers",
       "module": "_core/managers/Level1Manager",
       "name": "Level1Manager",
       "path": "_core/managers/Level1Manager.py"
