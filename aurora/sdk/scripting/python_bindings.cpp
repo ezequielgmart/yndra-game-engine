@@ -437,7 +437,21 @@ PYBIND11_EMBEDDED_MODULE(aurora, m) {
              py::arg("x") = 0.0f, py::arg("y") = 0.0f,
              py::return_value_policy::reference)
         .def("get_input", &aurora::World::getInput,
-             py::return_value_policy::reference);
+             py::return_value_policy::reference)
+        .def("set_value", [](aurora::World& world,
+                             const std::string& key,
+                             const py::object& value) {
+            world.setValue(key, pythonToJson(value));
+        }, py::arg("key"), py::arg("value"))
+        .def("get_value", [](aurora::World& world,
+                             const std::string& key,
+                             const py::object& defaultValue) {
+            if (!world.hasValue(key)) return defaultValue;
+            return jsonToPython(world.getValue(key));
+        }, py::arg("key"), py::arg("default_value") = py::none())
+        .def("has_value", &aurora::World::hasValue)
+        .def("remove_value", &aurora::World::removeValue)
+        .def("clear_values", &aurora::World::clearValues);
 
     // Same convenience pattern as EventBus: module-level object.
     m.attr("world") = py::cast(aurora::World::instance(),

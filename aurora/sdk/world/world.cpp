@@ -64,11 +64,34 @@ namespace aurora {
         std::cout << "\033[2J\033[1;1H" << std::flush;
     }
 
+    void World::setValue(const std::string& key, const nlohmann::json& value) {
+        // Overwrite semantics: setting an existing key replaces it.
+        values_[key] = value;
+    }
+
     Scene* World::loadSceneAdditive(const std::string& key) {
         return createScene(key);   // createScene already appends + injects input
     }
 
+    bool World::hasValue(const std::string& key) const {
+        return values_.find(key) != values_.end();
+    }
     
+    nlohmann::json World::getValue(const std::string& key) const {
+        auto it = values_.find(key);
+        if (it == values_.end()) return nullptr;   // missing -> JSON null
+        return it->second;
+    }
+
+
+    void World::removeValue(const std::string& key) {
+        values_.erase(key);   // no-op if missing
+    }
+
+    void World::clearValues() {
+        values_.clear();
+    }
+
     const std::vector<std::unique_ptr<Scene>>& World::getScenes() const {
         return _scenes;
     }

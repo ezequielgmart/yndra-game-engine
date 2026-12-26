@@ -4,8 +4,13 @@
 #include <vector>
 #include <memory>    
 #include <cstdint> 
+#include <unordered_map> 
+#include <nlohmann/json.hpp>  
+
 #include "components/colliders/layer.h" 
 #include "scene/scene.h" 
+
+
 
 struct ProjectConfigData {
     std::string project_name;
@@ -117,6 +122,12 @@ namespace aurora {
         const std::string& getProjectConfigRoot() const; 
         ResourcesManager* getResourcesManager() const;    
 
+        
+        void setValue(const std::string& key, const nlohmann::json& value);
+        nlohmann::json getValue(const std::string& key) const; 
+        bool hasValue(const std::string& key) const;
+        void removeValue(const std::string& key);
+        void clearValues();
 
         GameObject* createGameObject(Scene* scene, const std::string& name,
                                      float x = 0.0f, float y = 0.0f);
@@ -141,6 +152,9 @@ namespace aurora {
         
         // Bitmask per layer: bit b set in mask_[a] <=> a collides with b.
         std::uint32_t layer_mask_[static_cast<std::size_t>(Layer::Count)] {};
+
+        // Global key/value store. Ordered map is not needed (lookup only).
+        std::unordered_map<std::string, nlohmann::json> values_;
 
     };
 

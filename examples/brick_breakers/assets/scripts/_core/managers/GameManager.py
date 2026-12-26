@@ -1,42 +1,34 @@
-"""
-requirements / pseudocode
-onInit()
 
-1. [x] Set gameobj (container ) as dontDestroyOnLoad
-2. [x] Load level 1 as  loadSceneAdditive
-3. [x] Print for debug (Game start)
-4. subscribe to  "PlayerDiedEvent" and send this as fn on the payload
-    print: "Player died -> Game over"
-    load level1
+import aurora
 
-onUpdate() empty
-
-Register
-"""
-
-import aurora 
+LAST_SCORE_KEY = "last_score"
 
 
 class GameManager(aurora.CustomBehaviour):
 
-    def on_init(self):         
-        #debug only
-        print("[Game manager ] -> boot the game")
-        print("[Game manager]...")
+    def on_init(self):
+
+        # Reset the stored score at boot so a previous session cannot leak in.
+        aurora.world.set_value(LAST_SCORE_KEY, 0)
 
         self.game_object.dont_destroy_on_load()
-        
+
+        self.score_token = aurora.event_bus.subscribe(
+            "ScoreChanged", self._on_score_changed)
+
         self.token = aurora.event_bus.subscribe(
             "PlayerDiedEvent", self._on_player_died)
-        
+
         aurora.SceneManager.load_scene("main_menu")
 
     def on_destroy(self):
         aurora.event_bus.unsubscribe("PlayerDiedEvent", self.token)
+        aurora.event_bus.unsubscribe("ScoreChanged", self.score_token)
+
+    def _on_score_changed(self, payload):
+
+        aurora.world.set_value(LAST_SCORE_KEY, payload.get("score", 0))
 
     def _on_player_died(self, payload):
-        print("[Game manager] -> Player died... restarting level")
-        # aurora.SceneManager.load_scene("level_1")
 
-
-   
+        aurora.SceneManager.load_scene("game_over")
