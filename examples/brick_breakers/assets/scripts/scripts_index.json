@@ -30,6 +30,12 @@
       "path": "_core/managers/Level1Manager.py"
     },
     {
+      "folder": "_core/managers",
+      "module": "_core/managers/MainMenuManager",
+      "name": "MainMenuManager",
+      "path": "_core/managers/MainMenuManager.py"
+    },
+    {
       "folder": "ui",
       "module": "ui/HudLives",
       "name": "HudLives",
