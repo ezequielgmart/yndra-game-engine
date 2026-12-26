@@ -28,6 +28,19 @@ namespace aurora {
         // Frees the GPU resource behind a handle.
         virtual void destroyTexture(TextureHandle tex) = 0;
 
+        virtual FontHandle createFontFromMemory(const void* data,
+                                            std::size_t size,
+                                            int fontSize) = 0;
+
+        virtual TextureHandle getTextTexture(FontHandle font,
+                                             const std::string& text,
+                                             Color tint) = 0;
+        
+        virtual void measureText(TextureHandle textTex,
+                                 int& outW, int& outH) = 0;
+                                            
+        virtual void destroyFont(FontHandle font) = 0;
+
         virtual void beginFrame() = 0;
         virtual void clear(Color c) = 0;
 

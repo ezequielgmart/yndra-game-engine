@@ -3,12 +3,13 @@
 #include "scene/scene.h"                              
 #include "world/world.h"                              
 #include "utils/json_handler.h"                       
-#include "components/component_base.h"                
-#include "components/registry/component_registry.h"  
-#include "game_objects/game_object.h"                 
+#include "game_objects/game_object.h"       
+#include "data/resource_manager.h"     
+      
+#include "systems/render/render_types.h"  
 
-// Concrete component types whose `data` block needs field-by-field mapping.
 #include "components/transform/transform.h"
+#include "components/transform/rect_transform.h"
 #include "components/render/sprite_render.h"
 #include "components/colliders/collider.h"   
 #include "components/colliders/layer.h"
@@ -16,8 +17,10 @@
 #include "components/colliders/circle_collider.h"
 #include "components/body2d/body2d.h"
 #include "components/scripting/script_behaviour.h"
-
-#include "data/resource_manager.h" 
+#include "components/render/text_render.h"     
+#include "components/component_base.h"      
+#include "components/flat/ui_flat.h"           
+#include "components/registry/component_registry.h"  
 
 #include <nlohmann/json.hpp>
 #include <cstdio>
@@ -192,6 +195,53 @@ void applyComponentData(Component& component, const nlohmann::json& data,
         }
     }
 
+    // ---- RectTransform -------------------------------------------------------------
+    // (must come BEFORE the Transform branch: RectTransform  inherits from Transform, so a plain dynamic_cast<Transform*> would also match it and steal the data as if it were {x,y}).
+
+    if (auto* rt = dynamic_cast<RectTransform*>(&component)) {
+        // Anchors: { minX, minY, maxX, maxY } (defaults preserve current values)
+        if (data.contains("anchors") && data["anchors"].is_object()) {
+            const auto& a = data["anchors"];
+            Vec2 minV = rt->getAnchorMin();
+            Vec2 maxV = rt->getAnchorMax();
+            minV.x = a.value("minX", minV.x);
+            minV.y = a.value("minY", minV.y);
+            maxV.x = a.value("maxX", maxV.x);
+            maxV.y = a.value("maxY", maxV.y);
+            rt->setAnchorMin(minV);
+            rt->setAnchorMax(maxV);
+        }
+
+        // Pivot: { x, y }
+        if (data.contains("pivot") && data["pivot"].is_object()) {
+            const auto& p = data["pivot"];
+            Vec2 piv = rt->getPivot();
+            piv.x = p.value("x", piv.x);
+            piv.y = p.value("y", piv.y);
+            rt->setPivot(piv);
+        }
+
+        // Size: { width, height }
+        if (data.contains("size") && data["size"].is_object()) {
+            const auto& s = data["size"];
+            rt->setSize(s.value("width",  rt->getWidth()),
+                        s.value("height", rt->getHeight()));
+        }
+
+        // Anchored position: { x, y }
+        if (data.contains("anchoredPosition") && data["anchoredPosition"].is_object()) {
+            const auto& ap = data["anchoredPosition"];
+            Vec2 pos = rt->getAnchoredPosition();
+            pos.x = ap.value("x", pos.x);
+            pos.y = ap.value("y", pos.y);
+            rt->setAnchoredPosition(pos);
+        }
+
+
+        return;
+    }
+
+
 
    
     // ---- Transform ---------------------------------------------------------
@@ -204,6 +254,15 @@ void applyComponentData(Component& component, const nlohmann::json& data,
         t->setPosition(x, y);
         t->setRotation(rotation);
         t->setScale(scale);
+        return;
+    }
+
+    // ---- UIFlat -------------------------------------------------------------
+    if (auto* ui = dynamic_cast<UIFlat*>(&component)) {
+        // holds the UI space size (declarative only;
+
+        if (data.contains("width"))  ui->setWidth(data.value("width", 0.0f));
+        if (data.contains("height")) ui->setHeight(data.value("height", 0.0f));
         return;
     }
 
@@ -224,6 +283,57 @@ void applyComponentData(Component& component, const nlohmann::json& data,
         }
         s->setWidth(data.value("width",  s->getWidth()));
         s->setHeight(data.value("height", s->getHeight()));
+        return;
+    }
+
+    // ---- UIFlat -------------------------------------------------------------
+
+    if (auto* ui = dynamic_cast<UIFlat*>(&component)) {
+        if (data.contains("width"))  ui->setWidth(data.value("width", 0.0f));
+        if (data.contains("height")) ui->setHeight(data.value("height", 0.0f));
+        return;
+    }
+
+    // ---- TextRenderer ("render" component, text flavor) ---------------------
+    if (auto* tr = dynamic_cast<TextRenderer*>(&component)) {
+        // Text/Render component: all four fields are optional in JSON — the
+        // component keeps its C++ defaults if a field is missing (text_="",
+        // font_key_="", font_size_=16, color_={255,255,255,255}). This lets
+        // authors write minimal entries while tuning in the editor.
+
+        if (data.contains("text") && data["text"].is_string()) {
+            tr->setText(data["text"].get<std::string>());
+        }
+
+        // The font key is a LOGICAL key (e.g. "fonts/Roboto"), NOT a path.
+        // Same contract as SpriteRender::sprite — the ResourceManager is the
+        // only piece that resolves keys to bytes; the component just stores it.
+        if (data.contains("font_key") && data["font_key"].is_string()) {
+            tr->setFontKey(data["font_key"].get<std::string>());
+        }
+
+        if (data.contains("font_size") && data["font_size"].is_number_integer()) {
+            tr->setFontSize(data["font_size"].get<int>());
+        }
+
+        // Color: JSON carries an ARRAY [r, g, b, a] with 4 ints (0-255).
+        // We REQUIRE that exact shape: a partially-valid color would leave
+        // the channels in an inconsistent state. If the JSON provides a wrong
+        // shape we keep the component's current color and log (visible under
+        // debug mode, harmless otherwise).
+        if (data.contains("color") && data["color"].is_array() &&
+            data["color"].size() == 4) {
+            const auto& c = data["color"];
+            if (c[0].is_number_integer() && c[1].is_number_integer() &&
+                c[2].is_number_integer() && c[3].is_number_integer()) {
+                tr->setColor(Color{
+                    static_cast<uint8_t>(c[0].get<int>()),
+                    static_cast<uint8_t>(c[1].get<int>()),
+                    static_cast<uint8_t>(c[2].get<int>()),
+                    static_cast<uint8_t>(c[3].get<int>())
+                });
+            }
+        }
         return;
     }
 
@@ -384,6 +494,11 @@ bool buildEntity(Scene& scene,
             return false;
         }
 
+        // Build mode ON: parent link (2nd pass) has not happened yet, so the new
+        // node has no UIFlat ancestor in its chain even if it will get one later.
+        // addComponent must skip the RectTransform/UIFlat validation during build.
+        go->setBuildMode(true);
+
         // ---- 4) Attach every component: prefab first, then the entity's own ---
         auto attachAll = [&](const nlohmann::json& list) {
             for (std::size_t i = 0; i < list.size(); ++i) {
@@ -426,6 +541,8 @@ bool buildEntity(Scene& scene,
         // the level's own list, so overrides behave identically everywhere.
         attachComponentList(*go, prefabComponents, entity_id);  // base (prefab)
         attachComponentList(*go, ownComponents,    entity_id);  // overrides (level)
+
+        go->setBuildMode(false);
 
         return true;
     }
@@ -570,12 +687,53 @@ bool SceneManager::runScene(Scene* scene, const std::string& key){
     // A failed entity is skipped and reported; loading continues so one typo
     // does not blank out the whole level (useful while iterating on level data).
     std::size_t loaded = 0;
+
+    
     for (std::size_t i = 0; i < entities.size(); ++i) {
         if (buildEntity(*scene, entities[i], i, prefabs)) ++loaded;
     }
 
-    // std::printf("[SceneManager] Loaded %zu/%zu entities from level '%s'.\n",
-    //             loaded, entities.size(), key.c_str());
+    // ---- 7) Link parent -> child -----------------------------------------
+    // Done as a SECOND pass because a child may declare a "parent" that is
+    // defined LATER in the JSON. By now every entity exists, so findByName()
+    // resolves correctly. Entities without a "parent" field stay as roots.
+    for (std::size_t i = 0; i < entities.size(); ++i) {
+        const nlohmann::json& e = entities[i];
+        if (!e.is_object() || !e.contains("entity_id") || !e["entity_id"].is_string()) {
+            continue;
+        }
+        if (!e.contains("parent") || !e["parent"].is_string()) {
+            continue;                       // no parent declared -> root
+        }
+        const std::string childId  = e["entity_id"].get<std::string>();
+        const std::string parentId = e["parent"].get<std::string>();
+
+        GameObject* child  = scene->findByName(childId);
+        GameObject* parent = scene->findByName(parentId);
+
+        if (!child) {
+            continue;                       // child failed to build; already logged
+        }
+        if (!parent) {
+            std::fprintf(stderr,
+                "[SceneManager] Entity '%s': parent '%s' not found; leaving as root.\n",
+                childId.c_str(), parentId.c_str());
+            continue;
+        }
+        child->setParent(parent);
+    }
+
+    // ---- 8) Post-build validation ----------------------------------------
+    // Every RectTransform must now have a UIFlat ancestor. Non-blocking: the
+    // scene keeps running; the error tells you which entity is mis-parented.
+    scene->forEachObject([](GameObject* g) {
+        if (g->getComponent<RectTransform>() != nullptr && !g->hasUIFlatAncestor()) {
+            std::fprintf(stderr,
+                "[SceneManager] RectTransform on entity '%s' has no UIFlat ancestor.\n",
+                g->getName().c_str());
+        }
+    });
+
 
 return true;
 
@@ -634,6 +792,9 @@ GameObject* SceneManager::instantiatePrefab(const std::string& prefabName,
 
     // ---- 4) Spawn the GameObject at (x,y) ----------------------------------
     GameObject* go = scene->createGameObject(entityId, x, y);
+
+    go->setBuildMode(true);
+
     if (!go) {
         std::fprintf(stderr,
                      "[SceneManager] instantiatePrefab('%s') failed: "
@@ -653,6 +814,8 @@ GameObject* SceneManager::instantiatePrefab(const std::string& prefabName,
     if (Transform* t = go->getComponent<Transform>()) {
         t->setPosition(x, y);
     }
+
+    go->setBuildMode(false);
 
     return go;
 }

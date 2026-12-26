@@ -21,6 +21,9 @@ namespace aurora {
         // Returns a cached handle for the path, or 0 on failure.
         TextureHandle loadTexture(const std::string& path);
 
+        // Returns a cached FontHandle for (logical key, size), or 0 on failure.
+        FontHandle loadFont(const std::string& fontKey, int fontSize);
+
         /******************************* 
             mode-aware RAW BYTES of a level by logical key (e.g. "level_1").
             DEV  -> contents of <levelsRoot>/<key>.json
@@ -119,6 +122,8 @@ namespace aurora {
         static std::string devPathFor(const std::string& key);
         
         
+        static std::string devFontPathFor(const std::string& key); 
+
         static std::string devLevelPathFor(const std::string& key); // DEV convention for levels: <levelsRoot>/<key>[.json].
         static std::string devProjectPathFor(); // DEV convention for the project definition: <projectRoot>/project.json.
 
@@ -129,6 +134,8 @@ namespace aurora {
 
         IRenderer& renderer_;
         std::unordered_map<std::string, TextureHandle> textureCache_;
+
+        std::unordered_map<std::string, FontHandle> fontCache_;
 
         // Result of the last recursive script scan (filled by getScriptNames()).
         // scriptModuleByType_ maps SHORT name -> FOLDER-QUALIFIED module path.

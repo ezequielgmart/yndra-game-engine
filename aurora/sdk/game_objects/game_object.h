@@ -1,10 +1,12 @@
 #pragma once
 
+
 #include <string>
 #include <memory>
 #include <unordered_map>   
 #include <typeindex>      
 #include <utility>
+#include <type_traits> 
 #include <type_traits>
 #include <algorithm>
 #include <vector>         
@@ -13,7 +15,8 @@ namespace aurora {
 
 class Component;
 class IInput; 
-
+class Transform; 
+class RectTransform; 
 /*
   GameObject
   ----------
@@ -40,6 +43,27 @@ public:
 
     int getId() const;
     const std::string& getName() const;
+     // ---- HIERARCHY (parent/child) --------------------------------
+    // parent_ and children_ are NON-OWNING: Scene owns every GameObject. They
+    // only express the tree relationship (who follows whom).
+    // Setting a parent also notifies the owner's Transform so cached world
+    // positions are recomputed.
+    void setParent(GameObject* newParent);      // nullptr = make it a root
+    GameObject* getParent() const { return parent_; }
+    const std::vector<GameObject*>& getChildren() const { return children_; }
+
+    // True if this object already has a transform-like component (a base
+    // Transform OR a RectTransform, since RectTransform derives from it).
+    // Used to enforce "exactly one transform per node".
+    bool hasTransformLike() const;
+
+    // True if this node or any of its ancestors holds a UIFlat component.
+    // Used to validate that a RectTransform lives inside a UI hierarchy.
+    bool hasUIFlatAncestor() const;
+
+    void setBuildMode(bool enabled) { buildMode_ = enabled; }
+    bool isBuildMode() const { return buildMode_; }
+
     void setInput(IInput* input) { input_ = input; }
     IInput* getInput() const { return input_; }
     void fixedUpdate(float fixedDt);
@@ -51,6 +75,15 @@ public:
         if (getComponent<T>() != nullptr) {
             return nullptr;
         }
+
+        // RectTransform must have a UIFlat ancestor. Skip validation during
+        // build because the two-pass parent linking hasn't run yet (the node's
+        // parent chain is still empty at that point). Runtime adds are validated.
+        if constexpr (std::is_same_v<T, RectTransform>) {
+            if (!buildMode_ && !hasUIFlatAncestor()) {
+                return nullptr;
+            }
+        }
         T* comp = new T(this, std::forward<Args>(args)...);
         components_.push_back(comp);
         return comp;
@@ -58,6 +91,8 @@ public:
 
     Component* addComponent(const std::string& name);
      
+    void swapMandatoryTransformForRectTransform();
+
     template <typename T>
     T* getComponent() {
         for (auto* comp : components_) {
@@ -136,6 +171,9 @@ private:
     bool destroy_requested_ = false;
     bool perpetual_ = false;
     
+    
+    bool buildMode_ = false;
+
     //  non-owning pointer to the input system. The engine (Runtime/Scene)
     // owns the actual IInput; the GameObject merely borrows it.
     IInput* input_ = nullptr;
@@ -143,6 +181,9 @@ private:
     // One component per type. The key identifies the concrete type; the value owns
     // the component through the Component base class.
     std::vector<Component*> components_;
+
+    GameObject* parent_ = nullptr;
+    std::vector<GameObject*> children_;
   };
 
 } // namespace aurora

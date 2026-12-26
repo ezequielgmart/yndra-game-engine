@@ -1,5 +1,9 @@
-#include "SDLRenderer.h"          
+#include "SDLRenderer.h"   
 #include <SDL2/SDL_image.h>     
+#include <SDL2/SDL_ttf.h>       
+#include <cstdlib>             
+#include <cstring>              
+#include <cstdio>              
 #include <iostream>
 
 // -----------------------------------------------------------------------------
@@ -137,6 +141,14 @@ bool SDLRenderer::init(const char* title, int width, int height) {
         return false;
     }
 
+    if (TTF_Init() != 0) {
+        std::cerr << "TTF_Init failed: " << TTF_GetError() << '\n';
+        TTF_Quit();
+        SDL_Quit();
+        return false;
+    }
+
+
     window_ = SDL_CreateWindow(title,
                                SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                width, height, SDL_WINDOW_SHOWN);
@@ -152,11 +164,182 @@ bool SDLRenderer::init(const char* title, int width, int height) {
         std::cerr << "SDL_CreateRenderer failed: " << SDL_GetError() << '\n';
         SDL_DestroyWindow(window_);
         window_ = nullptr;
+        TTF_Quit();  
         SDL_Quit();
         return false;
     }
 
     return true;
+}
+
+// -----------------------------------------------------------------------------
+// Font management
+// -----------------------------------------------------------------------------
+aurora::FontHandle SDLRenderer::createFontFromMemory(const void* data,
+                                                     std::size_t size,
+                                                     int fontSize) {
+    if (!data || size == 0 || fontSize <= 0 || !renderer_) return 0;
+
+    // The SDL_RWops created from CONST memory does NOT copy the bytes — it only
+    // holds a pointer to the caller's buffer. TTF_OpenFontRW takes OWNERSHIP of
+    // the RWops and keeps reading from it over the lifetime of the TTF_Font, so
+    // the underlying bytes MUST remain valid for that lifetime.
+    //
+    // To remove that requirement from the caller (ResourcesManager frees its
+    // buffer right after this call), we COPY the bytes into a fresh buffer
+    // owned by the RWops. We use SDL_RWFromConstMem on the ORIGINAL data, then
+    // copy that into SDL_AllocRW-backed memory... but SDL does not expose a
+    // "from const mem, take ownership" helper. The simplest safe pattern is:
+    //
+    //   1) malloc a copy of the bytes;
+    //   2) build a RWops that frees the copy on close;
+    //   3) hand the RWops to TTF_OpenFontRW (freesrc=1 — closes it for us on success).
+    //
+    // That is what SDL_RWFromMem does NOT do (SDL_RWFromMem does own the
+    // buffer, but then we would be the ones responsible for the free AFTER
+    // TTF_OpenFontRW, which is fragile). So we do the malloc + RWops manually.
+
+    void* copy = std::malloc(size);
+    if (!copy) return 0;
+    std::memcpy(copy, data, size);
+
+    // SDL_RWFromMem takes ownership of `copy`: the RWops will free it on close
+    // (freesrc=1 below). 
+    SDL_RWops* rw = SDL_RWFromMem(copy, static_cast<int>(size));
+    if (!rw) {
+        std::free(copy);
+        return 0;
+    }
+
+
+    TTF_Font* font = TTF_OpenFontRW(rw, /*freesrc=*/1, fontSize);
+    if (!font) {
+        SDL_RWclose(rw);
+        return 0;
+    }
+
+    // Allocate a recycled handle or a brand new one.
+    aurora::FontHandle handle = 0;
+    if (!freeFontHandles_.empty()) {
+        handle = freeFontHandles_.back();
+        freeFontHandles_.pop_back();
+    } else {
+        handle = nextFontHandle_++;
+    }
+
+    fontPool[handle] = font;
+    return handle;
+}
+
+void SDLRenderer::destroyFont(aurora::FontHandle handle) {
+    auto it = fontPool.find(handle);
+    if (it == fontPool.end()) return;    // unknown handle: ignore silently
+
+    if (it->second) TTF_CloseFont(it->second);
+    fontPool.erase(it);
+    freeFontHandles_.push_back(handle);  // recycle the id for future fonts
+}
+
+// -----------------------------------------------------------------------------
+// Text rendering (rasterize a string into a cached texture)
+// -----------------------------------------------------------------------------
+aurora::TextureHandle SDLRenderer::getTextTexture(aurora::FontHandle fontHandle,
+                                                  const std::string& text,
+                                                  aurora::Color tint) {
+    if (!renderer_ || text.empty()) return 0;
+
+    // 1) Cache lookup. Same (text, font, color) triple → same handle, no
+    // rasterization. This is the hot-path win: a score HUD calling this every
+    // frame resolves via the hash map in O(1) with no FreeType work.
+    const uint32_t packed = packColor(tint);
+    const std::string key = makeTextTexKey(text, fontHandle, packed);
+    auto it = textTextureCache.find(key);
+    
+    if (it != textTextureCache.end()) {
+        // Sanity check: the handle must still exist in the texture pool. If it
+        // was explicitly destroyed through destroyTexture(), the entry is
+        // stale; drop it from the cache and fall through to re-rasterize.
+        if (texturePool.find(it->second) != texturePool.end()) {
+            return it->second;
+        }
+        textTextureCache.erase(it);
+    }
+
+    // 2) Resolve the TTF_Font* from the handle.
+    auto fit = fontPool.find(fontHandle);
+    if (fit == fontPool.end() || !fit->second) return 0;
+    TTF_Font* font = fit->second;
+
+    // 3) Rasterize the text to an RGBA surface. TTF_RenderText_Blended gives
+    //    anti-aliased glyphs (green channel used as alpha), which then becomes
+    //    the pixel data uploaded to a texture. The RGBA variant produces a
+    //    straight-alpha bitmap suitable for SDL_TEXTUREACCESS_STATIC.
+    //
+    //    Note: SDL_ttf's Render* functions use the font's own color, NOT the
+    //    texture tint. We apply `tint` at DRAW TIME via SDL_SetTextureColorMod
+    //    in drawSprite(). So the surface we build here is technically "white
+    //    glyphs with alpha", and the color modulation in drawSprite tints them.
+    //    But because we want the cache key to include the color (Decision X),
+    //    we can instead bake the color INTO the surface here — that keeps
+    //    identical text with different tints as separate cache entries. Either
+    //    choice works; baking is what the TODO asks for ("(text, fontPath,
+    //    fontSize, color)"), and it avoids one SDL call at draw time.
+    SDL_Color sdlColor{ tint.r, tint.g, tint.b, tint.a };
+    SDL_Surface* surface = TTF_RenderUTF8_Blended(font, text.c_str(), sdlColor);
+    if (!surface) {
+        // TTF_GetError() carries the reason (missing glyph, out of memory, ...).
+        std::fprintf(stderr, "[SDLRenderer] TTF_RenderUTF8_Blended failed: %s\n",
+                     TTF_GetError());
+        return 0;
+    }
+
+    // 4) Upload to a texture. SDL_CreateTextureFromSurface derives the texture
+    //    format from the surface's format, so we do not need to guess.
+    SDL_Texture* tex = SDL_CreateTextureFromSurface(renderer_, surface);
+    SDL_FreeSurface(surface);   // surface is transient; texture owns a GPU copy
+
+    if (!tex) {
+        std::fprintf(stderr, "[SDLRenderer] SDL_CreateTextureFromSurface failed: %s\n",
+                     SDL_GetError());
+        return 0;
+    }
+
+    // 5) Allocate a TextureHandle in the normal pool so the caller can draw it
+    //    and destroy it with the standard API.
+    aurora::TextureHandle textureHandle = 0;
+    if (!freeHandles_.empty()) {
+        textureHandle = freeHandles_.back();
+        freeHandles_.pop_back();
+    } else {
+        textureHandle = nextHandle_++;
+    }
+    texturePool[textureHandle] = tex;
+
+    // 6) Store in the cache and return.
+    textTextureCache.emplace(key, textureHandle);
+    return textureHandle;
+}
+
+void SDLRenderer::measureText(aurora::TextureHandle textTex,
+                              int& outW, int& outH) {
+    // Default to zero so the caller can detect a bad handle without an extra
+    // bool return.
+    outW = 0;
+    outH = 0;
+
+    if (!renderer_ || textTex == 0) return;
+
+    auto it = texturePool.find(textTex);
+    if (it == texturePool.end() || !it->second) return;
+
+    // SDL_QueryTexture is the backend's authoritative answer for the natural
+    // pixel size of a text-texture (it already reflects the rendered glyph
+    // coverage). No extra SDL_ttf call is needed.
+    int w = 0, h = 0;
+    if (SDL_QueryTexture(it->second, nullptr, nullptr, &w, &h) == 0) {
+        outW = w;
+        outH = h;
+    }
 }
 
 void SDLRenderer::shutdown() {
@@ -168,8 +351,20 @@ void SDLRenderer::shutdown() {
     freeHandles_.clear();
     nextHandle_ = 1;
 
+    textTextureCache.clear();
+
+   for (auto& [handle, font] : fontPool) {
+        if (font) TTF_CloseFont(font);
+    }
+    fontPool.clear();
+    freeFontHandles_.clear();
+    nextFontHandle_ = 1;
+
     if (renderer_) { SDL_DestroyRenderer(renderer_); renderer_ = nullptr; }
     if (window_)   { SDL_DestroyWindow(window_);     window_   = nullptr; }
+
+    TTF_Quit();
+
     SDL_Quit();
 }
 

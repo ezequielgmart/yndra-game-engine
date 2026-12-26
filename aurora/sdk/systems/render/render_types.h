@@ -13,6 +13,9 @@ namespace aurora {
     // Engine-owned texture identifier, backend-agnostic.
     using TextureHandle = uint32_t;
 
+    using FontHandle = uint32_t;
+
+    
     // Stable logical name used to reference a texture across dev and release
     // e.g. "brick_red", "paddle", "sprites/ball" — NOT a filesystem path.
     // The same exact string is the key inside the packed .data file.
