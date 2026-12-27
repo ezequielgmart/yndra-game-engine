@@ -10,7 +10,7 @@ dist/
 build/
 out/
 help/ 
-
+assets_index.json
 
 # Environment / secrets
 .env
