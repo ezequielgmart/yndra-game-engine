@@ -89,10 +89,10 @@ Rationale:
 
 **Useful but not urgent**
 
-- [ ] **`index`** — regenerates `scripts_index.json` / `prefabs_index.json`
-      without starting the game. Today the engine regenerates them on every
-      `run()`; having it as a command avoids launching the game just to refresh
-      the index.
+- [ ] **`index`** — regenerates `assets_index.json` (and the derived
+      `scripts_index.json` / `prefabs_index.json`) without starting the game.
+      Today `ResourcesManager::scanAssets()` rebuilds them on every `run()`;
+      having it as a command avoids launching the game just to refresh the index.
 - [ ] **`scaffold new-level / new-prefab / new-script`** — templates with the
       correct format. Reduces human error when writing JSON by hand during
       demos 2–6.
@@ -217,3 +217,122 @@ This decision is taken **after** demo 8 and **before** starting demo 9.
   editing and duplicating the logic on both sides.
 - **Freezing the JSON format without versioning** → painful migrations when the
   editor and levels stop matching.
+
+```cpp
+#include "components/component_base.h"
+#include "components/transform/transform.h"
+
+namespace aurora {
+
+class DriftRight : public Component {
+public:
+    using Component::Component;
+
+    void onUpdate(float dt) override {
+        if (auto* t = getOwner()->getComponent<Transform>()) {
+            t->setX(t->getX() + 120.0f * dt);
+        }
+    }
+};
+
+} // namespace aurora
+
+AURORA_REGISTER_COMPONENT("DriftRight", DriftRight)
+```
+
+The registry lets a level JSON create it by string name. Per-component details
+are in [`docs/engine/components/`](./docs/engine/components/).
+
+---
+
+## Repository Structure
+
+```
+aurora/sdk/                # Aurora core (C++20, namespace aurora)
+  clock/                   # Clock + Time
+  math/                    # Vec2, Affine2D
+  game_objects/            # GameObject
+  components/              # Component base, Transform/RectTransform, Body2D,
+                           #   SpriteRender, TextRender, Colliders, UIFlat,
+                           #   CustomBehaviour, ComponentRegistry
+  scene/                   # Scene + SceneManager
+  runtime/                 # Runtime (main loop)
+  world/                   # World singleton, EventBus, EventRegistry
+  systems/render/          # IRenderer, RenderSystem, SDLRenderer
+  systems/input/           # IInput, SDLInput, Key
+  systems/physics/         # BasicPhysicsSystem
+  data/                    # ResourcesManager
+  scripting/               # PythonEngine, PythonBindings, ScriptBehaviour
+  utils/                   # json_handler
+
+examples/brick_breakers/   # sample game built on Aurora
+docs/architecture/         # ARCHITECTURE.md (system skeleton)
+docs/engine/               # engine reference: components, systems, features, scripting
+main.py                    # CMake wrapper (--build / --run)
+CMakeLists.txt             # core + sample game target
+```
+
+---
+
+  system skeleton: layers, ownership, startup sequence, frame loop, dependency
+  rules.
+- [`docs/engine/components/`](./docs/engine/components/) — `Component`,
+  `Transform`, `Body2D`, `SpriteRender`, colliders, `CustomBehaviour`,
+  `ComponentRegistry`.
+- [`docs/engine/systems/`](./docs/engine/systems/) —
+  `IRenderer`/`SDLRenderer`/`RenderSystem`, `IInput`/`SDLInput`,
+  `BasicPhysicsSystem`.
+- [`docs/engine/features/`](./docs/engine/features/) — `Clock & Time`,
+  `EventBus`, `GameObject`, `Runtime`, `Scene`, `World`.
+- [`docs/engine/scripting/python-bindings-api.md`](./docs/engine/scripting/python-bindings-api.md) —
+  Python API exposed by Aurora.
+
+---
+
+## Future features
+
+These are planned for **Yndra**, the project built on the Aurora core. They are
+not implemented in this repository yet.
+
+1. **Full native editor (Windows first) in C++** — scene hierarchy, inspector,
+   viewport, and the ability to link VS Code so code can be edited from there.
+2. **Project export (cook) with `.pack` files** — a bundled archive to protect
+   assets and game code.
+3. **Android export** — the ability to export games to run on Android devices.
+4. **Third-party framework support** — the ability to accept external
+   frameworks.
+
+---
+
+## License
+
+The engine and editor code are licensed under the **Mozilla Public License 2.0
+(MPL-2.0)**. See the [`LICENSE.md`](./LICENSE.md) file for the full license text.
+
+MPL-2.0 is chosen as a balance between openness and real-world usability:
+
+- **Commercial use is encouraged.** Games built with the engine may keep their
+  own code closed.
+- **The core stays open.** Improvements to the engine's own source files must
+  remain open under MPL-2.0.
+- **File-level copyleft.** MPL-2.0 applies per source file, so the engine stays
+  open without affecting the user's game code.
+
+---
+
+## Dependencies
+
+Aurora is written in **C++20** with an **embedded Python** scripting layer and
+
+
+
+
+
+
+- **nlohmann_json** — JSON parsing for project, level and prefab files.
+- **pybind11** — exposes engine types to Python; fetched by CMake.
+- *(to be filled in: list each bundled dependency and its license, e.g. SDL2 —
+  zlib license, Python embedded runtime — PSF license)*
+
+The `IRenderer` / `IInput` interfaces are reserved so the backend could be
+migrated in the future without affecting game code.

@@ -23,19 +23,15 @@ struct ProjectConfigData {
 
 };
 
-/*
-    FROZEN SCENE QUERIES (Python bridge relies on these signatures):
-    getScenes(), getActiveScene(), findSceneByName(const std::string&),
-    createGameObject(Scene*, const std::string&, float, float)
-*/
-
 namespace aurora {
 
-    class Scene;        // forward declaration (ref only)
-    class GameObject;   // forward declaration — needed for the GameObject* return type
-    class ResourcesManager; // forward decl
+    // forward declaration (ref only)
+    class Scene;        
+    class GameObject;  
+    class ResourcesManager; 
     class IInput; 
-
+    class IAudio;            
+    class AudioManager;      
     class World {
 
     public:
@@ -90,6 +86,7 @@ namespace aurora {
         void setLevelsRoot(const std::string& root);  
         void setProjectConfigRoot(const std::string& root);  
         void setInput(IInput* input) { _input = input; }
+        void setAudio(IAudio* audio);      
         void setResourcesManager(ResourcesManager* resources);     
 
         // --- Config-driven setters ---
@@ -114,6 +111,7 @@ namespace aurora {
         Scene* findSceneByName(const std::string& key) const;
 
         IInput* getInput() const;    
+        AudioManager* getAudioManager() const;  
         bool getDebugModeOn() const;      
         bool getDevMode() const;
         std::vector<int> getDisplay() const;
@@ -133,10 +131,13 @@ namespace aurora {
                                      float x = 0.0f, float y = 0.0f);
         
     private:
+
         World();
 
         std::vector<std::unique_ptr<Scene>> _scenes; 
-        IInput* _input = nullptr;        // borrowed (engine-owned)
+
+        IInput* _input = nullptr;  
+        IAudio* _audio = nullptr;  
         bool debug_mode_on = false;
         bool dev_mode = true;
         
@@ -149,6 +150,7 @@ namespace aurora {
         std::vector<int> display = {0, 0};
 
         ResourcesManager* _resources = nullptr;  // borrowed (Runtime-owned)
+        std::unique_ptr<AudioManager> _audio_manager;
         
         // Bitmask per layer: bit b set in mask_[a] <=> a collides with b.
         std::uint32_t layer_mask_[static_cast<std::size_t>(Layer::Count)] {};

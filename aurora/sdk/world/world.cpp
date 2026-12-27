@@ -2,6 +2,7 @@
 #include "scene/scene.h" 
 #include "systems/render/SDLRenderer.h"
 #include "systems/input/SDLInput.h"
+#include "systems/audio/MAudio.h" 
 #include <vector>    
 #include <iostream>
 
@@ -43,6 +44,26 @@ namespace aurora {
     void World::setDevMode(bool value) { dev_mode = value; }
 
     std::vector<int> World::getDisplay() const { return display; }
+
+    /*
+        --- AUDIO -----------------------------------------------------------------
+         
+        injection point for the audio backend (mirrors setInput).
+        Builds/replaces the AudioManager around the borrowed IAudio pointer.
+        Passing nullptr detaches audio: the manager is destroyed and gameplay
+        audio calls become safe no-ops.
+    */
+    void World::setAudio(IAudio* audio) {
+        _audio = audio;
+        if (audio != nullptr) {
+            _audio_manager = std::make_unique<AudioManager>(audio);
+        } else {
+            _audio_manager.reset();
+        }
+    }
+
+    
+    AudioManager* World::getAudioManager() const { return _audio_manager.get(); }
 
     void World::setDisplay(int width, int height) {
         display = {width, height};

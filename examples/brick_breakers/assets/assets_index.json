@@ -1,0 +1,190 @@
+{
+  "assets": [
+    {
+      "ext": "py",
+      "folder": "objs/brick",
+      "kind": "script",
+      "module": "objs/brick/BrickSpawner",
+      "name": "BrickSpawner",
+      "path": "scripts/objs/brick/BrickSpawner.py"
+    },
+    {
+      "ext": "py",
+      "folder": "objs/brick",
+      "kind": "script",
+      "module": "objs/brick/BrickHealth",
+      "name": "BrickHealth",
+      "path": "scripts/objs/brick/BrickHealth.py"
+    },
+    {
+      "ext": "py",
+      "folder": "player",
+      "kind": "script",
+      "module": "player/PaddleController",
+      "name": "PaddleController",
+      "path": "scripts/player/PaddleController.py"
+    },
+    {
+      "ext": "json",
+      "folder": "",
+      "kind": "prefab",
+      "module": "BrickBase",
+      "name": "BrickBase",
+      "path": "prefabs/BrickBase.json"
+    },
+    {
+      "ext": "py",
+      "folder": "player",
+      "kind": "script",
+      "module": "player/LifeSystem",
+      "name": "LifeSystem",
+      "path": "scripts/player/LifeSystem.py"
+    },
+    {
+      "ext": "json",
+      "folder": "",
+      "kind": "prefab",
+      "module": "Ball",
+      "name": "Ball",
+      "path": "prefabs/Ball.json"
+    },
+    {
+      "ext": "py",
+      "folder": "ui",
+      "kind": "script",
+      "module": "ui/HudScore",
+      "name": "HudScore",
+      "path": "scripts/ui/HudScore.py"
+    },
+    {
+      "ext": "py",
+      "folder": "ui",
+      "kind": "script",
+      "module": "ui/HudLives",
+      "name": "HudLives",
+      "path": "scripts/ui/HudLives.py"
+    },
+    {
+      "ext": "ogg",
+      "folder": "",
+      "kind": "audio",
+      "module": "ball_loss",
+      "name": "ball_loss",
+      "path": "ball_loss.ogg"
+    },
+    {
+      "ext": "png",
+      "folder": "",
+      "kind": "texture",
+      "module": "ball_outline_25x25",
+      "name": "ball_outline_25x25",
+      "path": "ball_outline_25x25.png"
+    },
+    {
+      "ext": "png",
+      "folder": "",
+      "kind": "texture",
+      "module": "ball_white_25x25",
+      "name": "ball_white_25x25",
+      "path": "ball_white_25x25.png"
+    },
+    {
+      "ext": "ttf",
+      "folder": "fonts",
+      "kind": "font",
+      "module": "fonts/press_start",
+      "name": "press_start",
+      "path": "fonts/press_start.ttf"
+    },
+    {
+      "ext": "py",
+      "folder": "_core/managers",
+      "kind": "script",
+      "module": "_core/managers/GameManager",
+      "name": "GameManager",
+      "path": "scripts/_core/managers/GameManager.py"
+    },
+    {
+      "ext": "py",
+      "folder": "objs/ball",
+      "kind": "script",
+      "module": "objs/ball/BallMotor",
+      "name": "BallMotor",
+      "path": "scripts/objs/ball/BallMotor.py"
+    },
+    {
+      "ext": "png",
+      "folder": "",
+      "kind": "texture",
+      "module": "block_blue",
+      "name": "block_blue",
+      "path": "block_blue.png"
+    },
+    {
+      "ext": "png",
+      "folder": "",
+      "kind": "texture",
+      "module": "block_breakers_menu",
+      "name": "block_breakers_menu",
+      "path": "block_breakers_menu.png"
+    },
+    {
+      "ext": "ogg",
+      "folder": "",
+      "kind": "audio",
+      "module": "ball_bounce",
+      "name": "ball_bounce",
+      "path": "ball_bounce.ogg"
+    },
+    {
+      "ext": "ogg",
+      "folder": "",
+      "kind": "audio",
+      "module": "new_wave",
+      "name": "new_wave",
+      "path": "new_wave.ogg"
+    },
+    {
+      "ext": "py",
+      "folder": "_core/systems",
+      "kind": "script",
+      "module": "_core/systems/ScoreSystem",
+      "name": "ScoreSystem",
+      "path": "scripts/_core/systems/ScoreSystem.py"
+    },
+    {
+      "ext": "py",
+      "folder": "_core/managers",
+      "kind": "script",
+      "module": "_core/managers/Level1Manager",
+      "name": "Level1Manager",
+      "path": "scripts/_core/managers/Level1Manager.py"
+    },
+    {
+      "ext": "png",
+      "folder": "",
+      "kind": "texture",
+      "module": "paddle_white_125x25",
+      "name": "paddle_white_125x25",
+      "path": "paddle_white_125x25.png"
+    },
+    {
+      "ext": "py",
+      "folder": "_core/managers",
+      "kind": "script",
+      "module": "_core/managers/MainMenuManager",
+      "name": "MainMenuManager",
+      "path": "scripts/_core/managers/MainMenuManager.py"
+    },
+    {
+      "ext": "py",
+      "folder": "_core/managers",
+      "kind": "script",
+      "module": "_core/managers/GameOverManager",
+      "name": "GameOverManager",
+      "path": "scripts/_core/managers/GameOverManager.py"
+    }
+  ],
+  "root": "assets",
+  "version": 1
+}

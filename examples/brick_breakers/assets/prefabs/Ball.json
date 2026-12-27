@@ -35,6 +35,7 @@
     { 
       "type": "BallMotor", 
       "data": {} 
-    }
+    },
+    { "type": "AudioSource2D", "data": { "clip": "bounce_paddle", "volume": 1.0 } }
   ]
 }

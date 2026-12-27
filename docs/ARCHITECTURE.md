@@ -38,21 +38,21 @@ The core is layered bottom-up. Each layer only depends on the layer below it
 ┌───────────────────────────────▼──────────────────────────────────────┐
 │ RUNTIME / ORCHESTRATION                                              │
 │   Runtime (main loop)                                                │
-│   World (singleton: scenes, config, input, debug) + EventBus         │
+│   World (singleton: scenes, config, input/audio, debug) + EventBus   │
 │   SceneManager (JSON -> Scene), Scene, GameObject, Component         │
 │   Clock + Time                                                       │
 └───────────────────────────────┬──────────────────────────────────────┘
                                 │ calls
 ┌───────────────────────────────▼──────────────────────────────────────┐
 │ SYSTEMS (know components, never entity names)                        │
-│   RenderSystem  ·  BasicPhysicsSystem                                │
-│   abstract contracts: IRenderer  ·  IInput                           │
+│   RenderSystem  ·  BasicPhysicsSystem  ·  AudioManager               │
+│   abstract contracts: IRenderer  ·  IInput  ·  IAudio                │
 └───────────────────────────────┬──────────────────────────────────────┘
                                 │ implemented by
 ┌───────────────────────────────▼──────────────────────────────────────┐
 │ BACKENDS (the only place SDL is included)                            │
-│   SDLRenderer (IRenderer)  ·  SDLInput (IInput)                      │
-│   ResourcesManager (textures/fonts/level bytes, caches them)         │
+│   SDLRenderer (IRenderer)  ·  SDLInput (IInput)  ·  SDLAudio (IAudio)│
+│   ResourcesManager (asset index; textures/audio/fonts/bytes, caches) │
 └──────────────────────────────────────────────────────────────────────┘
 
 CROSS-CUTTING
@@ -70,10 +70,12 @@ CROSS-CUTTING
 | `clock` | `clock/` | `Clock` measures real time between frames (`tick()`). `Time` exposes per-frame `delta()` and pause state. |
 | `math` | `math/` | `Vec2` and `Affine2D` value types used by transforms and physics. |
 | `game_objects` | `game_objects/` | `GameObject`: a plain container that owns components. No game logic. Holds id, name, parent/children links, destroy flags, input pointer. |
-| `components` | `components/` | `Component` base with lifecycle hooks; `Transform` / `RectTransform`, `Body2D`, `SpriteRender`, `TextRender`, `BoxCollider` / `CircleCollider` / `Collider` (+ `Layer`), `UIFlat`, `CustomBehaviour`, and `ComponentRegistry`. |
-| `scene` | `scene/` | `Scene` owns game objects, assigns monotonic ids, attaches a mandatory `Transform`, fans out `update` / `fixedUpdate`, performs the deferred destroy sweep. `SceneManager` translates level JSON into a `Scene` and instantiates prefabs. |
-| `runtime` | `runtime/` | `Runtime` owns the main loop and the `ResourcesManager`. Pumps events, runs the fixed physics phase, the per-frame update, and rendering. |
-| `world` | `world/` | `World` singleton: owns all `Scene`s, project config (name, display, boot scene, asset/level roots), input pointer, debug flags, layer collision matrix. `EventBus` (synchronous, name-keyed, JSON payloads) and `EventRegistry` (validates event names/payloads from `project.json`). |
+
+
+
+
+| `components` | `components/` | `Component` base with lifecycle hooks; `Transform` / `RectTransform`, `Body2D`, `SpriteRender`, `TextRender`, `AudioSource2D` (per-entity sound emitter, holds a logical clip key + volume), `BoxCollider` / `CircleCollider` / `Collider` (+ `Layer`), `UIFlat`, `CustomBehaviour`, and `ComponentRegistry`. |
+| `scene` | `scene/` | `Scene` owns game objects, assigns monotonic ids, attaches a mandatory `Transform`, fans out `update` / `fixedUpdate`, performs the deferred destroy sweep. `SceneManager` translates level JSON into a `Scene`, instantiates prefabs and applies `AudioSource2D` `clip`/`volume` data. |
 | `systems/render` | `systems/render/` | `IRenderer` contract; `RenderSystem` iterates a scene and draws `Transform`+`SpriteRender` (plus `TextRender`) and, in debug mode, collider outlines. `SDLRenderer` is the concrete backend. |
 | `systems/input` | `systems/input/` | `IInput` contract (`isKeyDown`, event intake). `SDLInput` is the concrete backend; `Key` enumerates keys. |
 | `systems/physics` | `systems/physics/` | `BasicPhysicsSystem`: collects colliders across all scenes, tests pairs, fires `onCollisionEnter`/trigger hooks, resolves dynamic bodies. |
@@ -92,9 +94,13 @@ These rules are contractual; violating them causes dangling pointers.
 | `Scene` | `World` (`std::vector<std::unique_ptr<Scene>>`) | Never owned by the caller. Created through `World::createScene`. |
 | `GameObject` | `Scene` (`std::vector<std::unique_ptr<GameObject>>`) | `createGameObject` returns a **non-owning** raw pointer. Ids are monotonic and never reused. |
 | `Component` | `GameObject` | `addComponent<T>()` returns a non-owning pointer. One component per type (`Transform`/`RectTransform` counts as the same slot). |
+
+
+
 | `ResourcesManager` | `Runtime` (`std::unique_ptr`) | Declared after `renderer_` so it is destroyed **first**, freeing GPU textures while the renderer is still alive. |
-| `IRenderer` / `IInput` | the game (`main.cpp`) | Passed as non-owning pointers; `Runtime` and `World` only borrow them. |
-| Level / prefab bytes | caller | `ResourcesManager` returns raw bytes; parsing is `SceneManager`'s job. |
+| `IRenderer` / `IInput` / `IAudio` | the game (`main.cpp`) | Passed as non-owning pointers; `Runtime` and `World` only borrow them. |
+| `AudioManager` | `World` (`std::unique_ptr`) | Built by `World::setAudio(IAudio*)` around the borrowed backend; passing `nullptr` detaches audio and gameplay audio calls become safe no-ops. |
+| Level / prefab / audio bytes | caller | `ResourcesManager` returns raw bytes; parsing is `SceneManager`'s job (audio decoding is `SDLAudio`'s). |
 
 Destruction is **deferred**: components call `GameObject::requestDestroy()`, and
 `Scene::flushDestroyRequests()` performs the actual removal at a safe point in
@@ -103,21 +109,6 @@ the loop (never during a callback). `dontDestroyOnLoad()` marks an object
 
 ---
 
-## 4. How the parts are assembled (startup sequence)
-
-`examples/brick_breakers/main.cpp` shows the only supported assembly order:
-
-1. **Construct the concrete backends** — `SDLRenderer renderer;` (and later `SDLInput input;`).
-2. **Point `World` at the config and project roots** — `World::setProjectConfigRoot(...)`, then a temporary `ResourcesManager` parses `project.json` into `ProjectConfigData` and `World::applyProjectConfig(cfg)` sets name, display, boot scene key and asset/level roots.
-3. **Init the renderer** — `renderer.init(title, width, height)` using the display values from `World`.
-4. **Construct `Runtime`** — `Runtime runtime{&renderer};`. The constructor builds the `ResourcesManager` (needs the renderer) and registers it on `World`.
-5. **Inject input** — `World::setInput(&input)` before any object is created; `Runtime` also re-injects it into every scene each frame.
-6. **Run** — `runtime.run()` blocks until quit.
-
-Inside `Runtime::run()` the assembly continues in this fixed order:
-
-- Load `project.json` (again, via the owned `ResourcesManager`) and apply it.
-- Load the **event registry** (`EventRegistry` validates `game_events`).
 - **Start Python before any scene is built**: scripts are scanned from
   `<assetsRoot>/scripts`, every discovered folder is added to `sys.path`, then
   `PythonEngine::init` starts the interpreter. If it fails, the game still runs
@@ -189,11 +180,27 @@ examples/<game>/
   main.cpp                    # assembly entry point
   config/project.json         # name, display, boot scene, paths, game_events
   levels/*.json               # level definitions (game_objects + components)
-  assets/
+
+
+
+
+
+    assets/
+    assets_index.json         # auto-generated master index (source of truth in dev)
     *.png, fonts/*.ttf        # referenced by logical key
+    audio/*.ogg, *.wav        # sound effects, referenced by logical key
     prefabs/*.json            # prefab templates + auto-generated prefabs_index.json
     scripts/**/*.py           # Python custom behaviours + auto-generated scripts_index.json
 ```
+
+`assets/assets_index.json` is the master index produced by
+`ResourcesManager::scanAssets()`: one recursive walk of `assets/` classifies
+every file as texture / audio / font / script / prefab and records its short
+name, domain-relative module and path. Every `dev*PathFor` resolver (textures,
+fonts, audio, prefabs) and the script loader read from this index, so adding a
+file is enough to make it resolvable — no path convention is hard-coded. When
+the same short name exists twice, the first one found wins except audio, where
+`.wav` takes precedence over `.ogg`.
 
 Level JSON is a list of `game_objects`; each has an `entity_id`, an optional
 `parent` and `prefab`, and a `components` array of `{ "type": …, "data": … }`.
@@ -206,13 +213,6 @@ registry registers under the short name.
 Python scripts subclass the exposed `CustomBehaviour`; the module name maps to
 the class name (`ball_motor.py` → `class BallMotor`), and the C++ side injects
 `game_object` once and caches each hook callable, so a missing hook is a single
-boolean check per frame. Exceptions in Python are logged and skip the hook —
-they never crash the engine.
-
----
-
-## 8. Future Yndra features
-
 These belong to **Yndra**, the product built on top of the Aurora core. None of
 them are implemented in this repository yet; they are listed here so the
 architecture can grow into them without redesign.

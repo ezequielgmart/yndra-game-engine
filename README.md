@@ -55,8 +55,10 @@ Aurora is a **C++20** engine core designed so that:
 - **Scenes and prefabs are data** — level and prefab definitions are JSON, which
   keeps the runtime and the future editor on the same contract.
 
+
+
 For the internal design (ownership, startup sequence, frame loop, dependency
-rules) read [`docs/architecture/ARCHITECTURE.md`](./docs/architecture/ARCHITECTURE.md).
+rules) read [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md).
 
 ---
 
@@ -67,7 +69,8 @@ builds with CMake and Ninja and links against:
 
 - **Compiler:** MinGW-w64 `g++` (C++20)
 - **CMake** ≥ 3.20 and **Ninja**
-- **SDL2**, **SDL2_image**, **SDL2_ttf**
+
+- **SDL2**, **SDL2_image**, **SDL2_ttf**, **SDL2_mixer** (audio)
 - **nlohmann_json**
 - **Python 3** from the `mingw64` environment (the `py -3` / python.org install
   uses MSVC libraries that MinGW cannot link against)
@@ -179,6 +182,7 @@ A level is a list of `game_objects`; each entity has an `entity_id`, an optional
     { "type": "Transform", "data": { "x": 400.0, "y": 850.0 } },
     { "type": "BoxCollider", "data": { "width": 180.0, "height": 20.0 } },
     { "type": "SpriteRender", "data": { "sprite": "paddle_white_125x25", "width": 180.0, "height": 20.0 } },
+    { "type": "AudioSource2D", "data": { "clip": "bounce_paddle", "volume": 1.0 } },
     { "type": "PaddleController", "data": {} }
   ]
 }
@@ -206,11 +210,6 @@ class BallMotor(CustomBehaviour):
     def on_update(self, dt: float) -> None:
         self.game_object.transform.x += 60.0 * dt
 ```
-
-Attach it in a level with `{ "type": "BallMotor", "data": {} }`. Available hooks:
-`on_init`, `on_enable`, `on_disable`, `on_destroy`, `on_update`,
-`on_fixed_update`, `on_collision_enter`, `on_trigger_enter`, `on_trigger_exit`.
-The full Python API is described in
 [`docs/engine/scripting/python-bindings-api.md`](./docs/engine/scripting/python-bindings-api.md).
 
 ### C++ (for engine components)
@@ -274,9 +273,6 @@ CMakeLists.txt             # core + sample game target
 
 ---
 
-## Documents
-
-- [`docs/architecture/ARCHITECTURE.md`](./docs/architecture/ARCHITECTURE.md) —
   system skeleton: layers, ownership, startup sequence, frame loop, dependency
   rules.
 - [`docs/engine/components/`](./docs/engine/components/) — `Component`,

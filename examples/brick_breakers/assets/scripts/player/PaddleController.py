@@ -7,6 +7,7 @@ K_MIN_X = 100.00
 K_MAX_X = 800.00
 
 class PaddleController(aurora.CustomBehaviour): 
+    
 
     def on_init(self): 
 

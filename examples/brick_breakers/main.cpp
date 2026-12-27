@@ -1,10 +1,11 @@
 #include "runtime/runtime.h"
 #include "scene/scene.h"
-// #include "scene/scene_manager.h"     // <-- NEW: aurora::SceneManager
+  
 
 // ------ systems ---------------------
 #include "systems/render/SDLRenderer.h"
 #include "systems/input/SDLInput.h"
+#include "systems/audio/SDLAudio.h"     
 
 
 // ------ Singleton ---------------------
@@ -17,7 +18,7 @@ int main(int argc, char* argv[]) {
     (void)argc; (void)argv;
     
     SDLRenderer renderer;
-
+    aurora::SDLAudio audio;     
 
 
     aurora::World::instance().setProjectConfigRoot(
@@ -43,6 +44,13 @@ int main(int argc, char* argv[]) {
     if (!renderer.init(title.c_str(), WIDTH, HEIGHT))
         return 1;
 
+    aurora::World::instance().setAudio(&audio);
+
+    if (!audio.init()) {
+        std::fprintf(stderr,
+            "[main] audio init failed; continuing without sound.\n");
+    }
+
     aurora::SDLInput input;
 
     aurora::Runtime runtime{/* IRenderer* */ &renderer};
@@ -55,6 +63,8 @@ int main(int argc, char* argv[]) {
 
     runtime.run();
 
+    audio.shutdown(); 
     renderer.shutdown();
+    
     return 0;
 }

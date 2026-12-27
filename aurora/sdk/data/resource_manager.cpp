@@ -61,6 +61,12 @@ namespace {
 
 namespace aurora {
 
+    std::unordered_map<std::string, ResourcesManager::AssetEntry>
+    ResourcesManager::assets_;
+    std::unordered_map<std::string, std::string> ResourcesManager::textureModuleByShort_;
+    std::unordered_map<std::string, std::string> ResourcesManager::audioModuleByShort_;
+    std::unordered_map<std::string, std::string> ResourcesManager::fontModuleByShort_;
+
     ResourcesManager::ResourcesManager(IRenderer& renderer)
         : renderer_(renderer) {}
 
@@ -148,42 +154,30 @@ namespace aurora {
         return handle;
     }
 
-    // ---------------------------------------------------------------------
-    //  devFontPathFor: DEV-only logical key -> on-disk font path.
-    //  Convention: <assetsRoot>/<key>[.ttf]  (extension appended if missing).
-    //  Mirrors devPathFor (textures) but with ".ttf" instead of ".png"/".bmp".
-    // ---------------------------------------------------------------------
-    std::string ResourcesManager::devFontPathFor(const std::string& key) {
-        std::string path = World::instance().getAssetsRoot();
-        if (!path.empty() && path.back() != '/') path += '/';
-        path += key;
-
-        // Append .ttf only if the key does not already carry the extension.
-        const bool hasExt =
-            (key.size() >= 4 && key.compare(key.size() - 4, 4, ".ttf") == 0);
-        if (!hasExt) path += ".ttf";
-
-        return path;
+std::string ResourcesManager::devFontPathFor(const std::string& key) {
+    const std::string path =
+        findAssetPathInDomain(AssetKind::Font, key);
+    if (path.empty()) {
+        std::fprintf(stderr,
+            "[ResourcesManager] Font key '%s' not found in assets_index.json.\n",
+            key.c_str());
+        return {};
     }
+    return path;
+}
 
-    std::string ResourcesManager::devPathFor(const std::string& key) {
-        // Single source of truth for the dev on-disk layout:
-        //   <assetsRoot>/<key>[.png]
-        // The assets root is configurable via World::setAssetsRoot(), so the
-        // engine never hard-codes the game's folder and never depends on the CWD.
-        std::string path = World::instance().getAssetsRoot();
-        if (!path.empty() && path.back() != '/') path += '/';
-        path += key;
-
-        // Append .png only if the key does not already carry an extension.
-        const bool hasExt =
-            (key.size() >= 4 &&
-             (key.compare(key.size() - 4, 4, ".png") == 0 ||
-              key.compare(key.size() - 4, 4, ".bmp") == 0));
-        if (!hasExt) path += ".png";
-
-        return path;
+std::string ResourcesManager::devPathFor(const std::string& key) {
+    // Single source of truth in dev mode: the scan index, not conventions.
+    const std::string path =
+        findAssetPathInDomain(AssetKind::Texture, key);
+    if (path.empty()) {
+        std::fprintf(stderr,
+            "[ResourcesManager] Texture key '%s' not found in assets_index.json.\n",
+            key.c_str());
+        return {};
     }
+    return path;
+}
 
 
     bool ResourcesManager::loadProjectConfig(ProjectConfigData& outConfig) {
@@ -297,132 +291,12 @@ namespace aurora {
 
     
     */
-    std::vector<std::string> ResourcesManager::getPrefabNames() {
-        std::vector<std::string> names;
-
-        // Rebuild scan results from scratch on every call.
-        prefabModuleByType_.clear();
-
-        if (!World::instance().getDevMode()) {
-            return names;   // TODO(pack)
-        }
-
-        const std::string prefabsRoot =
-            joinPath(World::instance().getAssetsRoot(), "prefabs");
-
-    #ifdef _WIN32
-    
-        std::vector<std::string> folders;          // relative to prefabs/
-        std::vector<std::string> pending{ "" };    // "" = the root itself
-
-        while (!pending.empty()) {
-            const std::string relFolder = pending.back();
-            pending.pop_back();
-
-            const std::string absFolder = relFolder.empty()
-                ? prefabsRoot
-                : joinPath(prefabsRoot, relFolder);
-
-            WIN32_FIND_DATAA findData;
-            HANDLE hFind = FindFirstFileA(joinPath(absFolder, "*").c_str(), &findData);
-            if (hFind == INVALID_HANDLE_VALUE) {
-                if (relFolder.empty()) {
-                    std::fprintf(stderr,
-                        "[ResourcesManager] Prefabs directory not found or empty: %s\n",
-                        prefabsRoot.c_str());
-                }
-                continue;
-            }
-
-            do {
-                const std::string entry = findData.cFileName;
-
-                if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-                    if (isSkippedFolder(entry)) continue;
-                    const std::string childRel = relFolder.empty()
-                        ? entry
-                        : relFolder + "/" + entry;
-                    folders.push_back(childRel);   // for the index
-                    pending.push_back(childRel);   // scan later
-                    continue;
-                }
-
-                // Only *.json count as prefabs.
-                if (entry.size() <= 5 ||
-                    entry.compare(entry.size() - 5, 5, ".json") != 0) {
-                    continue;
-                }
-
-                const std::string stem = entry.substr(0, entry.size() - 5);
-
-                // The regenerated index itself lives in the prefabs root;
-                // never treat it as a prefab.
-                if (relFolder.empty() && stem == "prefabs_index") continue;
-
-                const std::string module = relFolder.empty()
-                    ? stem
-                    : relFolder + "/" + stem;
-
-                // Duplicate SHORT names are an error: first wins, later ignored.
-                auto it = prefabModuleByType_.find(stem);
-                if (it != prefabModuleByType_.end()) {
-                    std::fprintf(stderr,
-                        "[ResourcesManager] Duplicate prefab name '%s': already "
-                        "registered as '%s.json'; ignoring '%s.json'.\n",
-                        stem.c_str(), it->second.c_str(), module.c_str());
-                    continue;
-                }
-
-                prefabModuleByType_.emplace(stem, module);
-                names.push_back(stem);
-            } while (FindNextFileA(hFind, &findData));
-
-            FindClose(hFind);
-        }
-    #else
-        std::fprintf(stderr,
-                    "[ResourcesManager] getPrefabNames: non-Windows enumeration "
-                    "not implemented.\n");
-    #endif
-
-        // Regenerate prefabs_index.json so it always mirrors the disk.
-        {
-            nlohmann::json index;
-            index["version"] = 1;
-            index["root"]    = "prefabs";
-            index["folders"] = folders;
-            index["prefabs"] = nlohmann::json::array();
-
-            for (const std::string& stem : names) {
-                const std::string module = prefabModuleByType_[stem];
-                const std::size_t slash = module.find_last_of('/');
-                const std::string folder = (slash == std::string::npos)
-                    ? std::string()
-                    : module.substr(0, slash);
-
-                index["prefabs"].push_back({
-                    { "name",   stem },
-                    { "module", module },
-                    { "folder", folder },
-                    { "path",   module + ".json" }
-                });
-            }
-
-            const std::string indexPath = joinPath(prefabsRoot, "prefabs_index.json");
-            std::FILE* out = std::fopen(indexPath.c_str(), "wb");
-            if (out) {
-                const std::string text = index.dump(/*indent=*/2);
-                std::fwrite(text.data(), 1, text.size(), out);
-                std::fclose(out);
-            } else {
-                std::fprintf(stderr,
-                    "[ResourcesManager] Could not write prefab index: %s\n",
-                    indexPath.c_str());
-            }
-        }
-
-        return names;
-    }
+   std::vector<std::string> ResourcesManager::getPrefabNames() {
+    std::vector<std::string> names;
+    names.reserve(prefabModuleByType_.size());
+    for (const auto& [stem, _] : prefabModuleByType_) names.push_back(stem);
+    return names;
+}
 
     std::string ResourcesManager::findPrefabModule(const std::string& prefabName) {
         auto it = prefabModuleByType_.find(prefabName);
@@ -453,6 +327,362 @@ namespace aurora {
         return {};
     }
 
+    
+    /* 
+
+        DEV convention for audio: <assetsRoot>/audio/<key>.{wav|ogg}
+
+         Same contract as devPathFor / devFontPathFor / devPrefabPathFor: the
+         assets root comes from World (already resolved from project.json by
+         loadProjectConfig -> applyProjectConfig) 
+    
+    */
+
+    std::string ResourcesManager::devAudioPathFor(const std::string& key) {
+        const std::string path =
+            findAssetPathInDomain(AssetKind::Audio, key);
+        if (path.empty()) {
+            std::fprintf(stderr,
+                "[ResourcesManager] Audio key '%s' not found in assets_index.json.\n",
+                key.c_str());
+            return {};
+        }
+        return path;
+    }
+    // Lowercase copy of an extension for case-insensitive comparisons
+    // (Windows filenames are case-insensitive: "Jump.WAV" == "jump.wav").
+    inline std::string lowerExt(const std::string& e) {
+        std::string out = e;
+        for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return out;
+    }
+
+    
+    // Audio collision tie-breaker (documented, deterministic): when the same
+    // short name exists as both .wav and .ogg, .wav wins. Returns -1/0/1.
+    inline int audioExtRank(const std::string& ext) {
+        return (ext == "wav") ? 0 : (ext == "ogg") ? 1 : 2;
+    }
+
+    // strip a trailing ".ext" from a filename, returns the stem and writes ext.
+    inline std::string splitExt(const std::string& filename, std::string& outExt) {
+        const std::size_t dot = filename.find_last_of('.');
+        if (dot == std::string::npos) { outExt.clear(); return filename; }
+        outExt = lowerExt(filename.substr(dot + 1));
+        return filename.substr(0, dot);
+    }
+
+    void ResourcesManager::scanAssets() {
+    // 1) Clean slate: every scan rebuilds from disk.
+    assets_.clear();
+    textureModuleByShort_.clear();
+    audioModuleByShort_.clear();
+    fontModuleByShort_.clear();
+    scriptModuleByType_.clear();
+    prefabModuleByType_.clear();
+    scriptFolders_.clear();
+
+    if (!World::instance().getDevMode()) return;  // TODO(pack)
+
+    const std::string assetsRoot = World::instance().getAssetsRoot();
+
+    // Per-domain folder lists for the derived script/prefab views.
+    std::vector<std::string> scriptFolders, prefabFolders;
+
+#ifdef _WIN32
+    // Iterative recursive walk of <assetsRoot>/ (relFolder "" = root).
+    std::vector<std::string> pending{ "" };
+
+    while (!pending.empty()) {
+        const std::string relFolder = pending.back();
+        pending.pop_back();
+
+        const std::string absFolder =
+            relFolder.empty() ? assetsRoot : joinPath(assetsRoot, relFolder);
+
+        WIN32_FIND_DATAA fd;
+        HANDLE h = FindFirstFileA(joinPath(absFolder, "*").c_str(), &fd);
+        if (h == INVALID_HANDLE_VALUE) {
+            if (relFolder.empty()) {
+                std::fprintf(stderr,
+                    "[ResourcesManager] Assets directory not found or empty: %s\n",
+                    assetsRoot.c_str());
+            }
+            continue;
+        }
+
+        do {
+            const std::string entry = fd.cFileName;
+
+                if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                    if (isSkippedFolder(entry)) continue;
+                    const std::string child =
+                        relFolder.empty() ? entry : relFolder + "/" + entry;
+
+                    // Derived script/prefab folder views. These lists hold folders
+                    // RELATIVE to scripts/ and prefabs/ respectively (same shape the old
+                    // getScriptNames() produced: "" root children, "player", "objs/ball").
+                    // NOTE: we only add a sub-folder when it is STRICTLY INSIDE scripts/
+                    // or prefabs/ (child.rfind("scripts/",0)==0 guarantees length > 8,
+                    // so substr(8) is always valid). The root "scripts" folder itself is
+                    // skipped on purpose — it is not a sys.path entry.
+                    const bool insideScripts  = child.rfind("scripts/",  0) == 0;
+                    const bool insidePrefabs  = child.rfind("prefabs/",  0) == 0;
+
+                    if (insideScripts) scriptFolders.push_back(child.substr(8));  // 8 == len("scripts/")
+                    if (insidePrefabs) prefabFolders.push_back(child.substr(8));  // 8 == len("prefabs/")
+
+                    pending.push_back(child);
+                    continue;
+                }
+
+            // ---- classify the file by domain + extension ----
+            std::string ext;
+            const std::string stem = splitExt(entry, ext);
+
+            const bool underScripts = (relFolder.rfind("scripts", 0) == 0);
+            const bool underPrefabs = (relFolder.rfind("prefabs", 0) == 0);
+
+            AssetKind kind;
+            bool skip = false;
+
+            if (underScripts && ext == "py") {
+                kind = AssetKind::Script;
+            } else if (underPrefabs && ext == "json") {
+                if (relFolder == "prefabs" && stem == "prefabs_index") {
+                    skip = true;                      // never index ourselves
+                } else {
+                    kind = AssetKind::Prefab;
+                }
+            } else if (ext == "png" || ext == "bmp") {
+                kind = AssetKind::Texture;
+            } else if (ext == "wav" || ext == "ogg") {
+                kind = AssetKind::Audio;
+            } else if (ext == "ttf") {
+                kind = AssetKind::Font;
+            } else {
+                skip = true;                          // unknown -> ignore
+            }
+            if (skip) continue;
+
+            // --------------------------------------------------------------
+            //  `module` MUST be RELATIVE TO ITS DOMAIN ROOT, because the
+            //  consumers already prepend that root themselves:
+            //    - PythonEngine adds `assets/scripts` to sys.path and imports
+            //      "<module>" -> expects "player/PaddleController", NOT
+            //      "scripts/player/PaddleController" (else: scripts/scripts/...).
+            //    - devPrefabPathFor(module) builds assets/prefabs/<module>.json
+            //      -> expects "BrickBase", NOT "prefabs/BrickBase".
+            //  Textures/audio/fonts keep their folder path as-is (e.g.
+            //  "sprites/paddle_white") since their loader does not add one.
+            // --------------------------------------------------------------
+            std::string domainFolder = relFolder;   // folder relative to its domain
+            if (kind == AssetKind::Script) {
+                // relFolder is "scripts" or "scripts/*" -> drop "scripts/"
+                domainFolder = (relFolder == "scripts")
+                    ? std::string()
+                    : relFolder.substr(8);          // len("scripts/") == 8
+            } else if (kind == AssetKind::Prefab) {
+                // relFolder is "prefabs" or "prefabs/*" -> drop "prefabs/"
+                domainFolder = (relFolder == "prefabs")
+                    ? std::string()
+                    : relFolder.substr(8);          // len("prefabs/") == 8
+            }
+
+            // Module for the per-domain maps (relative to domain root).
+            const std::string module =
+                domainFolder.empty() ? stem : domainFolder + "/" + stem;
+            const std::string modulePath = module + "." + ext;   // unused for assets_
+
+            // Master key in assets_ KEEPS the domain prefix so a script and a
+            // prefab (or an asset) with the same stem never collide globally.
+            const std::string masterPrefix =
+                (kind == AssetKind::Script) ? "scripts/" :
+                (kind == AssetKind::Prefab) ? "prefabs/" : std::string();
+
+            // AssetEntry keeps the FULL path relative to assets/ for diagnostics
+            // (e.g. "scripts/player/PaddleController.py") while `module` stays
+            // relative to the domain root for the loaders/maps.
+            const std::string fullRelPath =
+                relFolder.empty() ? (stem + "." + ext)
+                                  : relFolder + "/" + stem + "." + ext;
+
+            AssetEntry e{ stem, module, domainFolder, fullRelPath, ext, kind };
+            const std::string masterKey = masterPrefix + module;
+
+            auto it = assets_.find(masterKey);
+            if (it != assets_.end()) {
+                // Audio has a documented deterministic tie-breaker: .wav wins
+                // over .ogg; other domains keep the first one found.
+                bool replace = false;
+                if (kind == AssetKind::Audio &&
+                    audioExtRank(ext) < audioExtRank(it->second.ext)) {
+                    replace = true;
+                }
+                std::fprintf(stderr,
+                    "[ResourcesManager] Duplicate short name '%s' in domain "
+                    "(kept '%s', ignored '%s').\n",
+                    stem.c_str(), it->second.path.c_str(), modulePath.c_str());
+                if (!replace) continue;
+            }
+
+            assets_[masterKey] = e;
+
+            // Fill the per-domain short-name maps + the legacy domain maps.
+            if (kind == AssetKind::Texture)      textureModuleByShort_[stem] = module;
+            else if (kind == AssetKind::Audio)   audioModuleByShort_[stem]   = module;
+            else if (kind == AssetKind::Font)    fontModuleByShort_[stem]    = module;
+            else if (kind == AssetKind::Script)  scriptModuleByType_[stem]   = module;
+            else if (kind == AssetKind::Prefab)  prefabModuleByType_[stem]   = module;
+
+        } while (FindNextFileA(h, &fd));
+        FindClose(h);
+    }
+#else
+    std::fprintf(stderr,
+        "[ResourcesManager] scanAssets: non-Windows enumeration not implemented.\n");
+#endif
+
+    scriptFolders_ = scriptFolders;
+
+    // 2) Write the master index (source of truth).
+    {
+        nlohmann::json index;
+        index["version"] = 1;
+        index["root"]    = "assets";
+        index["assets"]  = nlohmann::json::array();
+
+        for (const auto& [key, e] : assets_) {
+            const char* kindName =
+                e.kind == AssetKind::Texture ? "texture" :
+                e.kind == AssetKind::Audio   ? "audio"   :
+                e.kind == AssetKind::Font    ? "font"    :
+                e.kind == AssetKind::Script  ? "script"  : "prefab";
+            index["assets"].push_back({
+                { "name",   e.name },
+                { "module", e.module },
+                { "folder", e.folder },
+                { "path",   e.path },
+                { "ext",    e.ext },
+                { "kind",   kindName }
+            });
+        }
+
+        const std::string indexPath = joinPath(assetsRoot, "assets_index.json");
+        std::FILE* out = std::fopen(indexPath.c_str(), "wb");
+        if (out) {
+            const std::string text = index.dump(/*indent=*/2);
+            std::fwrite(text.data(), 1, text.size(), out);
+            std::fclose(out);
+        } else {
+            std::fprintf(stderr,
+                "[ResourcesManager] Could not write asset index: %s\n",
+                indexPath.c_str());
+        }
+    }
+
+    // 3) Legacy derived views (kept for compatibility with existing tooling).
+    //    They are produced FROM the maps above, never from a second scan.
+    {
+        nlohmann::json idx;
+        idx["version"] = 1;
+        idx["root"]    = "scripts";
+        idx["folders"] = scriptFolders;
+        idx["scripts"] = nlohmann::json::array();
+        for (const auto& [stem, module] : scriptModuleByType_) {
+            const std::size_t s = module.find_last_of('/');
+            idx["scripts"].push_back({
+                { "name",   stem },
+                { "module", module },
+                { "folder", s == std::string::npos ? "" : module.substr(0, s) },
+                { "path",   module + ".py" }
+            });
+        }
+        const std::string p = joinPath(joinPath(assetsRoot, "scripts"),
+                                       "scripts_index.json");
+        if (std::FILE* o = std::fopen(p.c_str(), "wb")) {
+            const std::string t = idx.dump(2);
+            std::fwrite(t.data(), 1, t.size(), o);
+            std::fclose(o);
+        }
+    }
+    {
+        nlohmann::json idx;
+        idx["version"] = 1;
+        idx["root"]    = "prefabs";
+        idx["folders"] = prefabFolders;
+        idx["prefabs"] = nlohmann::json::array();
+        for (const auto& [stem, module] : prefabModuleByType_) {
+            const std::size_t s = module.find_last_of('/');
+            idx["prefabs"].push_back({
+                { "name",   stem },
+                { "module", module },
+                { "folder", s == std::string::npos ? "" : module.substr(0, s) },
+                { "path",   module + ".json" }
+            });
+        }
+        const std::string p = joinPath(joinPath(assetsRoot, "prefabs"),
+                                       "prefabs_index.json");
+        if (std::FILE* o = std::fopen(p.c_str(), "wb")) {
+            const std::string t = idx.dump(2);
+            std::fwrite(t.data(), 1, t.size(), o);
+            std::fclose(o);
+        }
+    }
+}
+
+std::string ResourcesManager::findAssetPathInDomain(
+        ResourcesManager::AssetKind kind, const std::string& key)  {
+    // Try the short-name maps first (handles "paddle_white", "jump", ...).
+    const std::unordered_map<std::string, std::string>* byShort =
+        kind == AssetKind::Texture ? &textureModuleByShort_ :
+        kind == AssetKind::Audio   ? &audioModuleByShort_   :
+        kind == AssetKind::Font    ? &fontModuleByShort_    : nullptr;
+
+    // Normalize: drop any trailing extension the caller may have appended.
+    std::string probe = key;
+    const std::size_t dot = probe.find_last_of('.');
+    if (dot != std::string::npos && probe.find_last_of('/') < dot)
+        probe = probe.substr(0, dot);
+
+    // Direct module match first ("sprites/paddle_white"), else short name.
+    const std::string prefix =
+        kind == AssetKind::Script ? "scripts/" :
+        kind == AssetKind::Prefab ? "prefabs/" : std::string();
+
+    auto it = assets_.find(prefix + probe);
+    if (it != assets_.end() && it->second.kind == kind)
+        return joinPath(World::instance().getAssetsRoot(), it->second.path);
+
+    if (byShort) {
+        auto s = byShort->find(probe);
+        if (s != byShort->end()) {
+            auto e = assets_.find(s->second);   // audio/texture module is its own master key
+            if (e == assets_.end()) {
+                // textures/fonts are not prefixed; audio is not either.
+                for (const auto& [k, v] : assets_) {
+                    if (v.kind == kind && v.module == s->second)
+                        return joinPath(World::instance().getAssetsRoot(), v.path);
+                }
+            } else {
+                return joinPath(World::instance().getAssetsRoot(), e->second.path);
+            }
+        }
+    }
+    return std::string();   // not found -> strict callers log an error
+}
+
+    std::vector<uint8_t> ResourcesManager::loadAudioBytes(const std::string& key) {
+        // Same shape as loadLevelBytes()/loadPrefabBytes(): resolve raw bytes
+        // by mode; the decode happens downstream (SDLAudio).
+        if (World::instance().getDevMode()) {
+            return readFileToBuffer(devAudioPathFor(key));
+        }
+
+        // RELEASE: TODO(pack) return pack_.extract(key);
+        return {};
+    }
+    
     std::vector<uint8_t> ResourcesManager::readFileToBuffer(const std::string& path) {
             // Open in binary mode so no newline translation corrupts the image.
             std::FILE* f = std::fopen(path.c_str(), "rb");
@@ -472,131 +702,14 @@ namespace aurora {
             return buffer;
         }
 
-        // =====================================================================
-        //  getScriptNames() - recursive scan of <assetsRoot>/scripts (+ sub-dirs)
-        // =====================================================================
-        std::vector<std::string> ResourcesManager::getScriptNames() {
+       std::vector<std::string> ResourcesManager::getScriptNames() {
+            // No scan here: scanAssets() already filled scriptModuleByType_.
             std::vector<std::string> names;
-
-            // Rebuild scan results from scratch on every call.
-            scriptModuleByType_.clear();
-            scriptFolders_.clear();
-
-            if (!World::instance().getDevMode()) {
-                return names;   // TODO(pack)
-            }
-
-            const std::string scriptsRoot =
-                joinPath(World::instance().getAssetsRoot(), "scripts");
-
-        #ifdef _WIN32
-            // Iterative recursive scan to avoid stack depth issues. Each entry is a
-            // sub-folder relative to scripts/ ("" means the root itself).
-            std::vector<std::string> pending{ "" };
-
-            while (!pending.empty()) {
-                const std::string relFolder = pending.back();
-                pending.pop_back();
-
-                const std::string absFolder = relFolder.empty()
-                    ? scriptsRoot
-                    : joinPath(scriptsRoot, relFolder);
-
-                WIN32_FIND_DATAA findData;
-                HANDLE hFind = FindFirstFileA(joinPath(absFolder, "*").c_str(), &findData);
-                if (hFind == INVALID_HANDLE_VALUE) {
-                    if (relFolder.empty()) {
-                        std::fprintf(stderr,
-                            "[ResourcesManager] Scripts directory not found or empty: %s\n",
-                            scriptsRoot.c_str());
-                    }
-                    continue;
-                }
-
-                do {
-                    const std::string entry = findData.cFileName;
-
-                    if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-                        if (isSkippedFolder(entry)) continue;
-                        const std::string childRel = relFolder.empty()
-                            ? entry
-                            : relFolder + "/" + entry;
-                        scriptFolders_.push_back(childRel);   // for sys.path
-                        pending.push_back(childRel);          // scan later
-                        continue;
-                    }
-
-                    if (entry.size() <= 3 ||
-                        entry.compare(entry.size() - 3, 3, ".py") != 0) {
-                        continue;
-                    }
-
-                    const std::string stem = entry.substr(0, entry.size() - 3);
-                    const std::string module = relFolder.empty()
-                        ? stem
-                        : relFolder + "/" + stem;
-
-                    // Duplicate SHORT names are an error: first wins, later ignored.
-                    auto it = scriptModuleByType_.find(stem);
-                    if (it != scriptModuleByType_.end()) {
-                        std::fprintf(stderr,
-                            "[ResourcesManager] Duplicate script name '%s': already "
-                            "registered as '%s.py'; ignoring '%s.py'.\n",
-                            stem.c_str(), it->second.c_str(), module.c_str());
-                        continue;
-                    }
-
-                    scriptModuleByType_.emplace(stem, module);
-                    names.push_back(stem);
-                } while (FindNextFileA(hFind, &findData));
-
-                FindClose(hFind);
-            }
-        #else
-            std::fprintf(stderr,
-                        "[ResourcesManager] getScriptNames: non-Windows enumeration "
-                        "not implemented.\n");
-        #endif
-
-            // Regenerate scripts_index.json so it always mirrors the disk.
-            {
-                nlohmann::json index;
-                index["version"] = 1;
-                index["root"]    = "scripts";
-                index["folders"] = scriptFolders_;
-                index["scripts"] = nlohmann::json::array();
-
-                for (const std::string& stem : names) {
-                    const std::string module = scriptModuleByType_[stem];
-                    const std::size_t slash = module.find_last_of('/');
-                    const std::string folder = (slash == std::string::npos)
-                        ? std::string()
-                        : module.substr(0, slash);
-
-                    index["scripts"].push_back({
-                        { "name",   stem },
-                        { "module", module },
-                        { "folder", folder },
-                        { "path",   module + ".py" }
-                    });
-                }
-
-                const std::string indexPath = joinPath(scriptsRoot, "scripts_index.json");
-                std::FILE* out = std::fopen(indexPath.c_str(), "wb");
-                if (out) {
-                    const std::string text = index.dump(/*indent=*/2);
-                    std::fwrite(text.data(), 1, text.size(), out);
-                    std::fclose(out);
-                } else {
-                    std::fprintf(stderr,
-                        "[ResourcesManager] Could not write script index: %s\n",
-                        indexPath.c_str());
-                }
-            }
-
+            names.reserve(scriptModuleByType_.size());
+            for (const auto& [stem, _] : scriptModuleByType_) names.push_back(stem);
             return names;
         }
-                
+
        
     
     std::vector<uint8_t> ResourcesManager::loadLevelBytes(const std::string& key) {

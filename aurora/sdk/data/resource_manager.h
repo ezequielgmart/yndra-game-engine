@@ -37,6 +37,15 @@ namespace aurora {
         std::vector<uint8_t> loadProjectBytes(); // returns bytes, NOT a parsed tree; parsing is the caller's job.
         bool loadEventRegistry();
 
+        // ---------------------------------------------------------------
+        //  Unified asset scan (single source of truth in dev mode).
+        //  Recursively walks <assetsRoot>/ once, classifies every file by
+        //  extension/domain and regenerates assets/assets_index.json (plus
+        //  the legacy scripts/prefabs views). Every other resolver reads from
+        //  the maps filled here; call it ONCE at startup before any scene.
+        // ---------------------------------------------------------------
+        void scanAssets();
+
         /***************************************************************
 
             getScriptNames()
@@ -108,6 +117,19 @@ namespace aurora {
         // on failure; parsing is the caller's (SceneManager) job.
         std::vector<uint8_t> loadPrefabBytes(const std::string& prefabModule);
 
+        /***************************************************************
+
+            Mode-aware RAW BYTES of an audio file by logical key (e.g.
+            "sfx/bounce_paddle"). DEV: <assetsRoot>/audio/<key>.{wav|ogg}.
+            REL: pack_.extract(key) (TODO). Returns {} on failure.
+            No caching here: SDLAudio owns the Mix_Chunk cache by key.
+
+        ****************************************************************/
+        std::vector<uint8_t> loadAudioBytes(const std::string& key);
+
+        
+        static std::string devAudioPathFor(const std::string& key);
+        
         // Parses project.json into a ProjectConfigData (name, display, boot key, paths).
         bool loadProjectConfig(ProjectConfigData& outConfig);
         
@@ -115,17 +137,31 @@ namespace aurora {
         void clear();
 
     private:
-    
-        // DEV ONLY: logical key -> real disk path, by convention.
-        // Convention: <assetsRoot>/<key>.png (extension appended if missing).
-        // This is the ONLY place the engine assumes an on-disk layout.
-        static std::string devPathFor(const std::string& key);
-        
-        
-        static std::string devFontPathFor(const std::string& key); 
 
-        static std::string devLevelPathFor(const std::string& key); // DEV convention for levels: <levelsRoot>/<key>[.json].
-        static std::string devProjectPathFor(); // DEV convention for the project definition: <projectRoot>/project.json.
+        // One classified asset found during the scan.
+        enum class AssetKind { Texture, Audio, Font, Script, Prefab };
+
+        struct AssetEntry {
+            std::string name;    // short name (stem, e.g. "PaddleController")
+            std::string module;  // relative path without extension ("player/PaddleController")
+            std::string folder;  // relative folder ("" for root)
+            std::string path;    // relative path WITH extension ("player/PaddleController.py")
+            std::string ext;     // lowercase extension without dot ("png", "wav", ...)
+            AssetKind   kind;
+        };
+
+        // Master table keyed by "<domain>/<module>", e.g. "sprites/paddle_white".
+        // This is the in-memory mirror of assets_index.json.
+        
+        static std::unordered_map<std::string, AssetEntry> assets_;
+        static std::unordered_map<std::string, std::string> textureModuleByShort_;
+        static std::unordered_map<std::string, std::string> audioModuleByShort_;
+        static std::unordered_map<std::string, std::string> fontModuleByShort_;
+
+        // Look up an asset path in a specific domain by full module OR short name.
+        // Returns "" if not present (callers log an error -> strict mode).
+        static std::string findAssetPathInDomain(AssetKind kind,
+                                             const std::string& key);
 
         // Reads an entire file into memory (DEV mode path). Produces the same
         // std::vector<uint8_t> that pack.extract() will produce in release,
@@ -144,9 +180,18 @@ namespace aurora {
         std::vector<std::string> scriptFolders_;
 
         static std::string devPrefabPathFor(const std::string& module); // DEV: <assetsRoot>/prefabs/<module>.json
+
+        // ----- DEV PATHS --------------------------------------------------------------------------
+        // DEV ONLY: logical key -> real disk path, by convention.
+
+        static std::string devPathFor(const std::string& key);
+        static std::string devFontPathFor(const std::string& key); 
+        static std::string devLevelPathFor(const std::string& key);  
+        static std::string devProjectPathFor();  
+        
         std::unordered_map<std::string, std::string> prefabModuleByType_; // SHORT name -> module
 
-        // TODO(release): packer instance here, e.g. PackFile pack_;
+        // ----- TODO(release): packer instance here, e.g. PackFile pack_;
     };
 
 } // namespace aurora

@@ -241,3 +241,9 @@ class World:
 # ---------------------------------------------------------------------------
 world: World
 event_bus: EventBus
+
+# ---------------------------------------------------------------------------
+# Module-level functions (bound with `m.def(...)` in python_bindings.cpp).
+# Keep these signatures in sync with the C++ binding.
+# ---------------------------------------------------------------------------
+def play_sfx(key: str, volume: float = 1.0) -> bool: ...
