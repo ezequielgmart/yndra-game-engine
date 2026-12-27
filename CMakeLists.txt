@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
-project(YndraGameEngine LANGUAGES CXX)
 
+# "C" must be enabled: SDL2_mixer's CMake config pulls in FluidSynth's static
+# target, which calls find_dependency(OpenMP COMPONENTS C). FindOpenMP can only
+# detect OpenMP_C if the C language is enabled; with CXX only it fails with
+# "Could NOT find OpenMP (missing: OpenMP_C_FOUND C)".
+project(YndraGameEngine LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -11,6 +15,7 @@ find_package(SDL2 CONFIG REQUIRED)
 find_package(SDL2_image CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(SDL2_ttf REQUIRED)
+find_package(SDL2_mixer REQUIRED)  
 
 # 2. Python embedding (pybind11) ----------------------------------------------
 # IMPORTANT: force the mingw64 Python. The `py -3` / python.org install uses
@@ -61,6 +66,7 @@ target_link_libraries(aurora PRIVATE
     nlohmann_json::nlohmann_json
     pybind11::embed
     Python3::Python
+    SDL2_mixer::SDL2_mixer     
 )
 
 # 7. Compiler flags ------------------------------------------------------------
@@ -71,8 +77,10 @@ target_compile_options(aurora PRIVATE
 # 8. Copy the DLLs next to the executable (needed on Windows) -------------------
 add_custom_command(TARGET aurora POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "C:/msys64/ucrt64/bin/SDL2.dll"
-        "C:/msys64/ucrt64/bin/SDL2_image.dll"
+        # Use the mingw64 bin dir: that is the toolchain CMake actually uses here.
+        "C:/msys64/mingw64/bin/SDL2.dll"
+        "C:/msys64/mingw64/bin/SDL2_image.dll"
+        "C:/msys64/mingw64/bin/SDL2_mixer.dll"
         "C:/msys64/mingw64/bin/libpython3.14.dll"
         $<TARGET_FILE_DIR:aurora>
 )

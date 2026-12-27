@@ -3,15 +3,15 @@
   "prefabs": [
     {
       "folder": "",
-      "module": "Ball",
-      "name": "Ball",
-      "path": "Ball.json"
-    },
-    {
-      "folder": "",
       "module": "BrickBase",
       "name": "BrickBase",
       "path": "BrickBase.json"
+    },
+    {
+      "folder": "",
+      "module": "Ball",
+      "name": "Ball",
+      "path": "Ball.json"
     }
   ],
   "root": "prefabs",

@@ -90,7 +90,7 @@ namespace aurora {
             // (getScriptNames() also regenerates scripts_index.json.)
             std::vector<std::string> folders;
             if (res) {
-                res->getScriptNames();
+                res->scanAssets();
                 folders = res->getScriptFolders();
             }
 

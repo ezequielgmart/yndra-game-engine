@@ -16,6 +16,7 @@
 #include "components/colliders/circle_collider.h"
 #include "components/render/sprite_render.h" 
 #include "components/render/text_render.h"  
+#include "components/audio/audio_source_2d.h" 
 
 // --------------- Modules
 #include "game_objects/game_object.h"
@@ -336,6 +337,9 @@ PYBIND11_EMBEDDED_MODULE(aurora, m) {
         .def("get_sprite_render", [](aurora::GameObject& go) {
             return go.getComponent<aurora::SpriteRender>();
         }, py::return_value_policy::reference)
+         .def("get_audio_source_2d", [](aurora::GameObject& go) {
+            return go.getComponent<aurora::AudioSource2D>();
+        }, py::return_value_policy::reference)
         .def("get_text_render", [](aurora::GameObject& go) {
             return go.getComponent<aurora::TextRenderer>();
         }, py::return_value_policy::reference)
@@ -517,6 +521,19 @@ PYBIND11_EMBEDDED_MODULE(aurora, m) {
         .def("get_height",      &aurora::SpriteRender::getHeight);
 
 
+    // --- AudioSource2D --------------------------------------------------
+    // Per-entity sound. A script can play the sound declared in
+    // the entity's prefab/level JSON:
+    //     other.get_audio_source_2d().play()
+    // `play()` uses the component's own clip + volume, so the JSON is the
+    // single source of truth for what an entity sounds like.
+    py::class_<aurora::AudioSource2D, aurora::Component>(m, "AudioSource2D")
+        .def("get_clip_key", &aurora::AudioSource2D::getClipKey)
+        .def("set_clip_key", &aurora::AudioSource2D::setClipKey)
+        .def("get_volume",   &aurora::AudioSource2D::getVolume)
+        .def("set_volume",   &aurora::AudioSource2D::setVolume)
+        .def("play",         &aurora::AudioSource2D::play);
+
     // ---- Scene ------------------------------------------------------------
     // Minimal but useful surface for scripts: find entities by name/id,
     // create new ones, and query the object count. Scripts typically obtain a
@@ -531,4 +548,18 @@ PYBIND11_EMBEDDED_MODULE(aurora, m) {
              py::arg("name"), py::arg("x") = 0.0f, py::arg("y") = 0.0f,
              py::return_value_policy::reference)
         .def("get_object_count", &aurora::Scene::getObjectCount);
+
+    // --- Audio (free-function facade) --------------------------------------
+    // For sounds that have no owning entity (e.g. "ball_lost" when the ball
+    // leaves the screen). Delegates to the SAME AudioManager as AudioSource2D,
+    // so lazy loading and polyphony behave identically.
+    //
+    // Usage in scripts:
+    //     aurora.play_sfx("ball_lost")
+    //     aurora.play_sfx("ball_lost", 0.8)
+    m.def("play_sfx", [](const std::string& key, float volume) {
+        // Static helper on the component keeps the World/AudioManager lookup
+        // in ONE place (AudioSource2D::playOnce) instead of duplicating it here.
+        return aurora::AudioSource2D::playOnce(key, volume);
+    }, py::arg("key"), py::arg("volume") = 1.0f);
 }

@@ -12,22 +12,40 @@
   "root": "scripts",
   "scripts": [
     {
-      "folder": "_core/systems",
-      "module": "_core/systems/ScoreSystem",
-      "name": "ScoreSystem",
-      "path": "_core/systems/ScoreSystem.py"
+      "folder": "objs/ball",
+      "module": "objs/ball/BallMotor",
+      "name": "BallMotor",
+      "path": "objs/ball/BallMotor.py"
+    },
+    {
+      "folder": "player",
+      "module": "player/PaddleController",
+      "name": "PaddleController",
+      "path": "player/PaddleController.py"
+    },
+    {
+      "folder": "player",
+      "module": "player/LifeSystem",
+      "name": "LifeSystem",
+      "path": "player/LifeSystem.py"
+    },
+    {
+      "folder": "ui",
+      "module": "ui/HudScore",
+      "name": "HudScore",
+      "path": "ui/HudScore.py"
+    },
+    {
+      "folder": "ui",
+      "module": "ui/HudLives",
+      "name": "HudLives",
+      "path": "ui/HudLives.py"
     },
     {
       "folder": "_core/managers",
-      "module": "_core/managers/GameManager",
-      "name": "GameManager",
-      "path": "_core/managers/GameManager.py"
-    },
-    {
-      "folder": "_core/managers",
-      "module": "_core/managers/GameOverManager",
-      "name": "GameOverManager",
-      "path": "_core/managers/GameOverManager.py"
+      "module": "_core/managers/MainMenuManager",
+      "name": "MainMenuManager",
+      "path": "_core/managers/MainMenuManager.py"
     },
     {
       "folder": "_core/managers",
@@ -37,39 +55,9 @@
     },
     {
       "folder": "_core/managers",
-      "module": "_core/managers/MainMenuManager",
-      "name": "MainMenuManager",
-      "path": "_core/managers/MainMenuManager.py"
-    },
-    {
-      "folder": "ui",
-      "module": "ui/HudLives",
-      "name": "HudLives",
-      "path": "ui/HudLives.py"
-    },
-    {
-      "folder": "ui",
-      "module": "ui/HudScore",
-      "name": "HudScore",
-      "path": "ui/HudScore.py"
-    },
-    {
-      "folder": "player",
-      "module": "player/LifeSystem",
-      "name": "LifeSystem",
-      "path": "player/LifeSystem.py"
-    },
-    {
-      "folder": "player",
-      "module": "player/PaddleController",
-      "name": "PaddleController",
-      "path": "player/PaddleController.py"
-    },
-    {
-      "folder": "objs/brick",
-      "module": "objs/brick/BrickHealth",
-      "name": "BrickHealth",
-      "path": "objs/brick/BrickHealth.py"
+      "module": "_core/managers/GameOverManager",
+      "name": "GameOverManager",
+      "path": "_core/managers/GameOverManager.py"
     },
     {
       "folder": "objs/brick",
@@ -78,10 +66,22 @@
       "path": "objs/brick/BrickSpawner.py"
     },
     {
-      "folder": "objs/ball",
-      "module": "objs/ball/BallMotor",
-      "name": "BallMotor",
-      "path": "objs/ball/BallMotor.py"
+      "folder": "objs/brick",
+      "module": "objs/brick/BrickHealth",
+      "name": "BrickHealth",
+      "path": "objs/brick/BrickHealth.py"
+    },
+    {
+      "folder": "_core/managers",
+      "module": "_core/managers/GameManager",
+      "name": "GameManager",
+      "path": "_core/managers/GameManager.py"
+    },
+    {
+      "folder": "_core/systems",
+      "module": "_core/systems/ScoreSystem",
+      "name": "ScoreSystem",
+      "path": "_core/systems/ScoreSystem.py"
     }
   ],
   "version": 1

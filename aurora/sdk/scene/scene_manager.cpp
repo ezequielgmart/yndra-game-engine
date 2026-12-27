@@ -19,7 +19,8 @@
 #include "components/scripting/script_behaviour.h"
 #include "components/render/text_render.h"     
 #include "components/component_base.h"      
-#include "components/flat/ui_flat.h"           
+#include "components/flat/ui_flat.h"      
+#include "components/audio/audio_source_2d.h"        
 #include "components/registry/component_registry.h"  
 
 #include <nlohmann/json.hpp>
@@ -359,6 +360,18 @@ void applyComponentData(Component& component, const nlohmann::json& data,
         return;
     }
 
+    
+    // ---- AudioSource2D ----------------------------------------------------
+    if (auto* a = dynamic_cast<AudioSource2D*>(&component)) {
+        if (data.contains("clip") && data["clip"].is_string()) {
+            a->setClipKey(data["clip"].get<std::string>());
+        }
+        if (data.contains("volume") && data["volume"].is_number()) {
+            a->setVolume(data.value("volume", a->getVolume()));
+        }
+        return;
+    }
+    
     // Unknown drivable component: it was still created successfully (e.g. a
     // behaviour), it simply has nothing to configure from `data`.
     if (World::instance().getDebugModeOn()) std::fprintf(stderr,

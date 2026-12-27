@@ -51,6 +51,7 @@ class Level1Manager(aurora.CustomBehaviour):
             self.build_brick_grid()
             self._rebuilding = False
 
+            aurora.play_sfx("new_wave", 1)
 
     # ---- transition ---------------------------------------------------------
 
