@@ -58,7 +58,9 @@ int main(int argc, char* argv[]) {
     aurora::World::instance().setInput(&input); // <--  inject BEFORE creating objects
 
     
+    #ifndef AURORA_RELEASE
     std::cout << "[Aurora Engine -> Running]: " << title << '\n';
+    #endif
 
 
     runtime.run();

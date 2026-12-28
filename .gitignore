@@ -8,6 +8,7 @@ __pycache__/
 # Build output
 dist/
 build/
+build-release/
 out/
 help/ 
 assets_index.json

@@ -66,6 +66,8 @@ namespace aurora {
            If it fails, World keeps its built-in defaults.
         ------------------------------------------------------------------ */
         ProjectConfigData cfg;
+        
+        #ifndef AURORA_RELEASE
         if (!resources_->loadProjectConfig(cfg)) {
             std::fprintf(stderr, "[runtime] project.json could not be parsed; using defaults.\n");
         } else {
@@ -75,6 +77,13 @@ namespace aurora {
         if (!resources_->loadEventRegistry()) {
             std::fprintf(stderr, "[runtime] Event registry could not be loaded.\n");
         }
+        #else
+        // In Release we still need to apply the config, just without logging errors.
+        if (resources_->loadProjectConfig(cfg)) {
+            World::instance().applyProjectConfig(cfg);
+        }
+        resources_->loadEventRegistry();
+        #endif
 
         /* --------------------------------------
             
@@ -138,20 +147,22 @@ namespace aurora {
             IInput* _input = World::instance().getInput();
             running = renderer_->pumpEvents(*_input);
             
+            #ifndef AURORA_RELEASE
             // ---- DEBUG TOGGLE (edge-triggered, single flip) ----------------
+            // Debug-only: toggles the collider overlay. Compiled out in Release.
             const bool escapeDown = _input->isKeyDown(Key::Escape);
 
             if (escapeDown && !escapeWasDown) {
                 aurora::World::instance().setDebugModeOn(!aurora::World::instance().getDebugModeOn());
                 if (!aurora::World::instance().getDebugModeOn()){
                     std::printf("[runtime -> log ] debug mode off \n");
-                } else { 
+                } else {
                     std::printf("[runtime -> log ] debug mode on \n");
-                    // World::instance().setLayerCollision(Layer::Wall, Layer::Player, false);
                 }
             }
 
             escapeWasDown = escapeDown;
+            #endif
         // -------------------------------------------------------
 
         
@@ -210,10 +221,13 @@ namespace aurora {
 
             for (const auto& s : scenes) renderSystem.draw(s.get(), *renderer_, *resources_);
 
-            // ---- conditional render for colliders and other stuff 
+            #ifndef AURORA_RELEASE
+            // ---- conditional render for colliders and other stuff
+            // Debug-only overlay; compiled out in Release.
             if (aurora::World::instance().getDebugModeOn()) {
                 for (const auto& s : scenes) renderSystem.drawColliders(s.get(), *renderer_);
             }
+            #endif
 
             // -- frame end
             renderer_->endFrame();
