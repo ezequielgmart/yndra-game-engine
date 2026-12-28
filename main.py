@@ -17,6 +17,7 @@ Release builds use the GUI subsystem (WIN32_EXECUTABLE), so double-clicking
 the exe does NOT open a console window. Debug builds stay console apps.
 """
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -32,6 +33,21 @@ PRESET = {
     "debug":   {"configure": "debug",   "build": "debug",   "binary_dir": "build", "exe": "aurora.exe"},
     "release": {"configure": "release", "build": "release", "binary_dir": "dist",  "exe": "game.exe"},
 }
+
+# Game data folders copied next to the Release exe so dist/ is self-contained.
+# They come from the sample game and land in dist/<name>/ (config, levels, assets).
+STAGE_SOURCE = ROOT / "examples" / "brick_breakers"
+STAGE_FOLDERS = ("config", "levels", "assets")
+
+# Files/folders never copied: caches and engine-generated indices (they are
+# rewritten by ResourcesManager::scanAssets() on every startup).
+_IGNORED_NAMES = {
+    "__pycache__",
+    "assets_index.json",
+    "scripts_index.json",
+    "prefabs_index.json",
+}
+
 
 def configure(preset_name: str) -> int:
     """Configure the project with CMake only if the cache does not exist yet."""
@@ -65,9 +81,46 @@ def build(preset_name: str) -> int:
     return result.returncode
 
 
+def _ignore_unwanted(directory, names):
+    """shutil.copytree ignore hook: drop caches, .pyc and generated indices."""
+    ignored = set()
+    for name in names:
+        if name in _IGNORED_NAMES or name.endswith(".pyc"):
+            ignored.add(name)
+    return ignored
+
+
+def stage_data(preset_name: str) -> int:
+    """Copy the game data (config/levels/assets) next to the Release exe.
+
+    Only Release needs it: dist/ must run without the source tree. Debug keeps
+    using the repo layout. Files are always overwritten so edits show up.
+    """
+    info = PRESET[preset_name]
+    if preset_name != "release":
+        return 0
+
+    dest_root = ROOT / info["binary_dir"]
+    for folder in STAGE_FOLDERS:
+        src = STAGE_SOURCE / folder
+        dst = dest_root / folder
+        if not src.exists():
+            print(f"[stage] Skipping missing source folder: {src}")
+            continue
+
+        # Remove the previous copy so deleted files do not linger, then copy.
+        if dst.exists():
+            shutil.rmtree(dst)
+        shutil.copytree(src, dst, ignore=_ignore_unwanted)
+        print(f"[stage] Copied {folder}/ -> {dst}")
+
+    return 0
+
+
 def run(preset_name: str) -> int:
     """Run the game in the CURRENT console."""
     info = PRESET[preset_name]
+    
     build_dir = ROOT / info["binary_dir"]
     executable = build_dir / info["exe"]
 
@@ -76,7 +129,7 @@ def run(preset_name: str) -> int:
         return 1
 
     print("\n[run] Launching the game...\n")
-    # cwd is the build dir so relative paths (../examples/...) resolve as usual.
+    # cwd is the binary dir so the dev fallback in main.cpp resolves.
     return subprocess.run([str(executable)], cwd=build_dir).returncode
 
 
@@ -108,6 +161,9 @@ def main() -> int:
         if configure(preset_name) != 0:
             return 1
         if build(preset_name) != 0:
+            return 1
+        # Release only: stage game data (config/levels/assets) next to the exe.
+        if stage_data(preset_name) != 0:
             return 1
 
     # --run: launch the built executable (in current console).

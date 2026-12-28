@@ -10,9 +10,78 @@
 #include <string>
 #include <vector>
 
+
+#include "utils/path_utils.h" 
+
+// Win32 dir-existence check (avoids the MinGW <filesystem> link quirk).
+#ifdef _WIN32
+  #ifndef WIN32_LEAN_AND_MEAN
+    #define WIN32_LEAN_AND_MEAN
+  #endif
+  #ifndef NOMINMAX
+    #define NOMINMAX
+  #endif
+  #include <windows.h>
+#endif
+
+
 namespace py = pybind11;
 
 namespace aurora {
+
+namespace {
+
+    // Joins two path segments with '/', keeping exactly one separator.
+    std::string joinPath(const std::string& base, const std::string& child) {
+        if (base.empty()) return child;
+        if (base.back() == '/') return base + child;
+        return base + "/" + child;
+    }
+
+    // True if the path exists and is a directory. No <filesystem> (MinGW quirk).
+    bool dirExists(const std::string& path) {
+#ifdef _WIN32
+        if (path.empty()) return false;
+        const DWORD attrs = GetFileAttributesA(path.c_str());
+        return (attrs != INVALID_FILE_ATTRIBUTES) &&
+               (attrs & FILE_ATTRIBUTE_DIRECTORY);
+#else
+        (void)path;
+        return false;
+#endif
+    }
+
+
+    // Sets PYTHONHOME only when the caller has not already provided one.
+    //
+    // Order (first match wins):
+    //   1) Respect an existing PYTHONHOME from the environment.
+    //   2) <exeDir>/python  -> self-contained distribution layout.
+    //   3) C:\msys64\mingw64 -> dev fallback, ONLY if it actually exists.
+    //
+    // This removes the previous hard-coded absolute path from the shipped
+    // binary: on a machine without MSYS2 the interpreter is left to locate
+    // its own standard library (via the embedded build config).
+    void ensurePythonHome() {
+        if (std::getenv("PYTHONHOME") != nullptr) return;   // (1) respect caller
+
+        const std::string exeDir = executableDir();
+        if (!exeDir.empty()) {
+            const std::string bundled = joinPath(exeDir, "python");
+            if (dirExists(bundled)) {                        // (2) bundled stdlib
+                _putenv_s("PYTHONHOME", bundled.c_str());
+                return;
+            }
+        }
+
+        if (dirExists("C:\\msys64\\mingw64")) {              // (3) dev fallback
+            _putenv_s("PYTHONHOME", "C:\\msys64\\mingw64");
+        }
+        // Else: do nothing -> the embedded Python resolves its own stdlib.
+    }
+
+    // end anonm namespace
+    }
 
 PythonEngine& PythonEngine::instance() {
     static PythonEngine engine;
@@ -23,21 +92,13 @@ PythonEngine::~PythonEngine() {
     if (initialized_) shutdown();
 }
 
-// Signature expanded: now takes the scripts root AND every sub-folder found
-// by the recursive scan. The extra folders are added to sys.path so scripts
-// can keep doing plain `import BrickSpawner` regardless of the folder they
-// live in. Nothing here is hardcoded: the folders come from the engine's scan.
 bool PythonEngine::init(const std::string& scriptsDir,
-                        const std::vector<std::string>& scriptFolders) {
-    /***
-    TODO (before distribution): Hardcoded for local validation purposes only.
-    ***/
+                            const std::vector<std::string>& scriptFolders) {
+        // Configure PYTHONHOME without a hard-coded absolute path
+        // (see ensurePythonHome for the resolution order).
+        ensurePythonHome();
 
-    if (std::getenv("PYTHONHOME") == nullptr) {
-        _putenv_s("PYTHONHOME", "C:\\msys64\\mingw64");
-    }
-
-    if (initialized_) return true;   // idempotent: already running
+        if (initialized_) return true;     // idempotent: already running
 
     try {
         py::initialize_interpreter();
