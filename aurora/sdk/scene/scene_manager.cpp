@@ -159,6 +159,26 @@ std::unordered_map<std::string, nlohmann::json> loadPrefabComponents(ResourcesMa
 }
 
 
+    std::unordered_map<std::string, nlohmann::json> s_prefabCache;
+    bool s_prefabCacheValid = false;
+
+    // Returns the parsed prefab map, reusing the cache when it is still valid.
+    // Populates the cache on a miss so repeated instantiations are O(1).
+    const std::unordered_map<std::string, nlohmann::json>&
+    getPrefabCache(ResourcesManager& resources) {
+        if (!s_prefabCacheValid) {
+            s_prefabCache      = loadPrefabComponents(resources);
+            s_prefabCacheValid = true;
+        }
+        return s_prefabCache;
+    }
+
+    void invalidatePrefabCache() {
+        s_prefabCache.clear();
+        s_prefabCacheValid = false;
+    }
+
+
 /*******************************************************************************
 
 Single place that maps a JSON `data` object onto a concrete component.
@@ -623,6 +643,10 @@ bool SceneManager::processPendingSceneLoad() {
     s_pending_key.clear();
     s_pending_additive = false;
 
+    // A scene (re)load may follow a prefab edit on disk: invalidate the cache
+    // so the loader starts from fresh prefab data.
+    invalidatePrefabCache();
+
     if (is_additive) {
  
         Scene* new_scene = World::instance().loadSceneAdditive(key);
@@ -659,6 +683,10 @@ bool SceneManager::runScene(Scene* scene, const std::string& key){
                     "a level.\n", key.c_str());
         return false;
     }
+
+    // Prefabs may have been edited since the last scene load: drop the cached
+    // copies so the loader re-reads them from disk for this scene.
+    invalidatePrefabCache();
 
     registerPythonScripts(*resources);
 
@@ -790,12 +818,11 @@ GameObject* SceneManager::instantiatePrefab(const std::string& prefabName,
         return nullptr;
     }
 
-    // ---- 3) Load the prefab map and find the requested prefab --------------
-    // Reuses the level loader's discovery; loading the map per call keeps it
-    // fresh after prefab files change during iteration. (If this ever becomes
-    // hot, cache the map and invalidate on scene load.)
-    const std::unordered_map<std::string, nlohmann::json> prefabs =
-        loadPrefabComponents(*resources);
+    // ---- 3) Resolve the requested prefab from the shared cache ------------
+    // The cache is filled on first use and reused by every following call, so
+    // a wave of 28 bricks does ONE scan + ONE parse instead of 28 of each.
+    const std::unordered_map<std::string, nlohmann::json>& prefabs =
+        getPrefabCache(*resources);
 
     auto it = prefabs.find(prefabName);
     if (it == prefabs.end()) {
@@ -805,7 +832,7 @@ GameObject* SceneManager::instantiatePrefab(const std::string& prefabName,
                      "casing).\n", prefabName.c_str());
         return nullptr;
     }
-    const nlohmann::json& prefabComponents = it->second;   // an array
+    const nlohmann::json& prefabComponents = it->second; 
 
     // ---- 4) Spawn the GameObject at (x,y) ----------------------------------
     GameObject* go = scene->createGameObject(entityId, x, y);

@@ -25,6 +25,7 @@ class Level1Manager(aurora.CustomBehaviour):
         self.total_bricks = 0 
         self._transition_active = False
         self._transition_t = 0.0
+        self._pending_rebuild = False
 
         self.build_brick_grid()
 
@@ -46,9 +47,20 @@ class Level1Manager(aurora.CustomBehaviour):
 
         # Rebuild only when the wave is exhausted AND we are not already in
         # the middle of a rebuild.
-        if self.total_bricks <= 0 and not self._rebuilding and not self._transition_active:
+        # CHECK TWO SOURCES: the flag set by the event handler, and the live
+        # counter (kept so a missed event can never stall the game).
+        wave_exhausted = self.total_bricks <= 0 or self._pending_rebuild
+
+        if wave_exhausted and not self._rebuilding and not self._transition_active:
             self._rebuilding = True
+            self._pending_rebuild = False
+
+            # SAFE POINT: on_update runs AFTER Scene::flushDestroyRequests(),
+            # so destroyed bricks are already gone and no physics step is in
+            # progress. Instantiating the new wave here cannot re-enter the
+            # collision loop.
             self.build_brick_grid()
+
             self._rebuilding = False
 
             aurora.play_sfx("new_wave", 1)
@@ -95,6 +107,13 @@ class Level1Manager(aurora.CustomBehaviour):
         if scene is None:
             return
 
+        # Destroy the previous wave's container so it does not leak and so no
+        # stale parent/child link survives into the new wave.
+        # The bricks themselves are already destroy-requested by BrickHealth;
+        # requestDestroyTree() will mark any survivors under the old grid too.
+        if self.grid is not None:
+            self.grid.request_destroy()
+
         self.grid = None
 
         # Parent container: an empty GameObject at (0,0) with only its
@@ -128,9 +147,15 @@ class Level1Manager(aurora.CustomBehaviour):
         # Arm the intro: grid is offscreen top and will slide to y=0.
         self._start_transition()
 
-    def update_bricks_count(self, event_payload): 
+    def update_bricks_count(self, event_payload):
 
         self.total_bricks -= 1
+
+        # Do NOT call build_brick_grid() here: this runs inside the physics
+        # collision callback. Just flag the intent; on_update() consumes it.
+        if self.total_bricks <= 0:
+            self._pending_rebuild = True
+
         print(f"total bricks: {self.total_bricks}")
 
  

@@ -20,12 +20,24 @@ namespace aurora {
         : id(id), name(std::move(name)) {}
 
     GameObject::~GameObject() {
+        // Detach from our parent so it does not keep a dangling child pointer,
+        // and clear our own children list so nothing walks into freed memory.
+        // The parent's children_ must be scrubbed BEFORE we are freed: any other
+        // node still holding us in children_ would dereference freed memory.
+        if (parent_) {
+            auto& siblings = parent_->children_;
+            siblings.erase(std::remove(siblings.begin(), siblings.end(), this),
+                           siblings.end());
+        }
+        // We do not own children_, but drop our references to them (non-owning).
+        children_.clear();
+
         for (Component* comp : components_) {
-            delete comp; 
+            delete comp;
         }
         components_.clear();
     }
-
+    
     int GameObject::getId() const {
         return id;
     }

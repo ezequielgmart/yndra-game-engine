@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+import pack_release 
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -31,7 +32,7 @@ CMAKE = "cmake"  # Assumes cmake is on PATH.
 # Preset names must match aurora/CMakePresets.json's configurePresets/buildPresets.
 PRESET = {
     "debug":   {"configure": "debug",   "build": "debug",   "binary_dir": "build", "exe": "aurora.exe"},
-    "release": {"configure": "release", "build": "release", "binary_dir": "dist",  "exe": "game.exe"},
+    "release": {"configure": "release", "build": "release", "binary_dir": "dist",  "exe": "aurora.exe"},
 }
 
 # Game data folders copied next to the Release exe so dist/ is self-contained.
@@ -162,10 +163,14 @@ def main() -> int:
             return 1
         if build(preset_name) != 0:
             return 1
-        # Release only: stage game data (config/levels/assets) next to the exe.
+        # Release only: stage game data next to the exe.
         if stage_data(preset_name) != 0:
             return 1
-
+        # Release only: gather the DLL dependencies (ldd) into dist/.
+        if preset_name == "release":
+            exe = ROOT / PRESET[preset_name]["binary_dir"] / PRESET[preset_name]["exe"]
+            if pack_release.pack(exe) != 0:
+                return 1
     # --run: launch the built executable (in current console).
     if do_run:
         return run(preset_name)

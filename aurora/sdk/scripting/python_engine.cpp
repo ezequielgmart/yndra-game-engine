@@ -52,34 +52,37 @@ namespace {
     }
 
 
-    // Sets PYTHONHOME only when the caller has not already provided one.
-    //
-    // Order (first match wins):
-    //   1) Respect an existing PYTHONHOME from the environment.
-    //   2) <exeDir>/python  -> self-contained distribution layout.
-    //   3) C:\msys64\mingw64 -> dev fallback, ONLY if it actually exists.
-    //
-    // This removes the previous hard-coded absolute path from the shipped
-    // binary: on a machine without MSYS2 the interpreter is left to locate
-    // its own standard library (via the embedded build config).
     void ensurePythonHome() {
-        if (std::getenv("PYTHONHOME") != nullptr) return;   // (1) respect caller
-
         const std::string exeDir = executableDir();
+
+    #ifdef AURORA_RELEASE
+        // In a shipped build, the bundled stdlib always wins: it is guaranteed
+        // to match the embedded interpreter version. An external PYTHONHOME or
+        // a Python on PATH could be a different version and cause crashes.
         if (!exeDir.empty()) {
             const std::string bundled = joinPath(exeDir, "python");
-            if (dirExists(bundled)) {                        // (2) bundled stdlib
+            if (dirExists(bundled)) {
                 _putenv_s("PYTHONHOME", bundled.c_str());
                 return;
             }
         }
+    #endif
 
-        if (dirExists("C:\\msys64\\mingw64")) {              // (3) dev fallback
-            _putenv_s("PYTHONHOME", "C:\\msys64\\mingw64");
+            if (std::getenv("PYTHONHOME") != nullptr) return;   // (1) respect caller
+
+            if (!exeDir.empty()) {
+                const std::string bundled = joinPath(exeDir, "python");
+                if (dirExists(bundled)) {                        // (2) bundled stdlib
+                    _putenv_s("PYTHONHOME", bundled.c_str());
+                    return;
+                }
+            }
+
+            if (dirExists("C:\\msys64\\mingw64")) {              // (3) dev fallback
+                _putenv_s("PYTHONHOME", "C:\\msys64\\mingw64");
+            }
+            // Else: do nothing -> the embedded Python resolves its own stdlib.
         }
-        // Else: do nothing -> the embedded Python resolves its own stdlib.
-    }
-
     // end anonm namespace
     }
 
