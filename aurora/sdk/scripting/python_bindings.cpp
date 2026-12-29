@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 // --------------- Dependencies
 #include <pybind11/embed.h>          
@@ -17,6 +20,8 @@
 #include "components/render/sprite_render.h" 
 #include "components/render/text_render.h"  
 #include "components/audio/audio_source_2d.h" 
+#include "components/render/text_render.h"
+#include "components/render/shape_render.h"
 
 // --------------- Modules
 #include "game_objects/game_object.h"
@@ -343,6 +348,9 @@ PYBIND11_EMBEDDED_MODULE(aurora, m) {
         .def("get_text_render", [](aurora::GameObject& go) {
             return go.getComponent<aurora::TextRenderer>();
         }, py::return_value_policy::reference)
+        .def("get_shape_render", [](aurora::GameObject& go) {
+            return go.getComponent<aurora::ShapeRender>();
+        }, py::return_value_policy::reference)
         .def("get_rect_transform", [](aurora::GameObject& go) {
             return go.getComponent<aurora::RectTransform>();
         }, py::return_value_policy::reference)
@@ -520,6 +528,23 @@ PYBIND11_EMBEDDED_MODULE(aurora, m) {
         .def("get_width",       &aurora::SpriteRender::getWidth)
         .def("get_height",      &aurora::SpriteRender::getHeight);
 
+
+    // --- ShapeRender ---------------------------------------------------
+    py::class_<aurora::ShapeRender, aurora::Component>(m, "ShapeRender")
+        .def("set_width",  &aurora::ShapeRender::setWidth)
+        .def("set_height", &aurora::ShapeRender::setHeight)
+        .def("get_width",  &aurora::ShapeRender::getWidth)
+        .def("get_height", &aurora::ShapeRender::getHeight)
+        .def("set_filled", &aurora::ShapeRender::setFilled)
+        .def("is_filled",  &aurora::ShapeRender::isFilled)
+        .def("set_color",
+             [](aurora::ShapeRender& sh, int r, int g, int b, int a) {
+                 sh.setColor(aurora::Color{
+                     static_cast<uint8_t>(r), static_cast<uint8_t>(g),
+                     static_cast<uint8_t>(b), static_cast<uint8_t>(a)
+                 });
+             },
+             py::arg("r"), py::arg("g"), py::arg("b"), py::arg("a"));
 
     // --- AudioSource2D --------------------------------------------------
     // Per-entity sound. A script can play the sound declared in

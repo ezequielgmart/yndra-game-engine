@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
 #include "render.h"
 #include "scene/scene.h"
 #include "game_objects/game_object.h"
@@ -8,6 +11,8 @@
 #include "components/colliders/box_collider.h"      
 #include "components/colliders/circle_collider.h"   
 #include "components/render/text_render.h"    
+#include "components/render/text_render.h"
+#include "components/render/shape_render.h"
 
 #include "IRenderer.h"
 #include "data/resource_manager.h" 
@@ -75,6 +80,33 @@ namespace aurora {
                 }
             }
 
+                 // ------------------------------------------------------------------
+            // SHAPE (a textured-less rectangle: solid fill or outline only)
+            // ------------------------------------------------------------------
+            if (ShapeRender* shape = game_object->getComponent<ShapeRender>()) {
+                // Resolve full size: prefer the RectTransform size when present
+                // (UI space), otherwise fall back to the ShapeRender's own size.
+                float width  = shape->getWidth();
+                float height = shape->getHeight();
+
+                // RectTransform::getX()/getY() is already the WORLD CENTER of
+                // the rect (see RenderSystem comments for sprite/text). We only
+                // need the resolved size; the transform position is the center.
+                if (auto* rt = game_object->getComponent<RectTransform>()) {
+                    width  = rt->getWidth();
+                    height = rt->getHeight();
+                }
+
+                if (width > 0.0f && height > 0.0f) {
+                    // Center -> top-left, matching SpriteRender/BoxCollider.
+                    const float drawX = transform->getX() - width  * 0.5f;
+                    const float drawY = transform->getY() - height * 0.5f;
+                    const Rect dst{ drawX, drawY, width, height };
+
+                    renderer.drawRect(dst, shape->getColor(), shape->isFilled());
+                }
+            }
+            
             // ------------------------------------------------------------------
             // TEXT (drawn after the sprite on the SAME object, and after all
             //       sprites of earlier objects by virtue of the scene order)
@@ -108,6 +140,8 @@ namespace aurora {
                 int text_h = 0;
                 renderer.measureText(text_tex, text_w, text_h);
                 if (text_w <= 0 || text_h <= 0) return;
+
+       
 
             // 4) Compute where the text box is drawn.
             //

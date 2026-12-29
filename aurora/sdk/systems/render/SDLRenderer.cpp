@@ -1,3 +1,7 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
 #include "SDLRenderer.h"   
 #include <SDL2/SDL_image.h>     
 #include <SDL2/SDL_ttf.h>       
@@ -102,6 +106,30 @@ void SDLRenderer::drawColliderRect(float x, float y,
     SDL_RenderDrawRect(renderer_, &box);
 }
 
+void SDLRenderer::drawRect(aurora::Rect dst, aurora::Color tint, bool filled) {
+    if (!renderer_) return;
+
+    // Convert the engine Rect into an SDL_Rect in logical canvas coordinates.
+    // SDL_RenderSetLogicalSize scales it to the real window, so the rectangle
+    // automatically follows the screen in Release fullscreen as well.
+    SDL_Rect box{
+        static_cast<int>(dst.x),
+        static_cast<int>(dst.y),
+        static_cast<int>(dst.w),
+        static_cast<int>(dst.h)
+    };
+
+    // Apply alpha blending so a translucent tint works for both modes.
+    SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(renderer_, tint.r, tint.g, tint.b, tint.a);
+
+    if (filled) {
+        SDL_RenderFillRect(renderer_, &box);   // solid background color
+    } else {
+        SDL_RenderDrawRect(renderer_, &box);   // outline only, no fill
+    }
+}
+
 void SDLRenderer::drawColliderCircle(float cx, float cy, float radius,
                                      aurora::Color tint) {
     if (!renderer_) return;
@@ -135,7 +163,13 @@ void SDLRenderer::drawColliderCircle(float cx, float cy, float radius,
 // -----------------------------------------------------------------------------
 bool SDLRenderer::init(const char* title, int width, int height) {
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
-    
+
+    // Remember the design resolution (from project.json). SDL will scale the
+    // logical canvas to whatever real size the window/output ends up having,
+    // keeping the aspect ratio and adding letterbox bars when they differ.
+    int logicalWidth_  = width;
+    int logicalHeight_ = height;
+
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         std::cerr << "SDL_Init failed: " << SDL_GetError() << '\n';
         return false;
@@ -147,7 +181,6 @@ bool SDLRenderer::init(const char* title, int width, int height) {
         SDL_Quit();
         return false;
     }
-
 
     window_ = SDL_CreateWindow(title,
                                SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
@@ -164,14 +197,29 @@ bool SDLRenderer::init(const char* title, int width, int height) {
         std::cerr << "SDL_CreateRenderer failed: " << SDL_GetError() << '\n';
         SDL_DestroyWindow(window_);
         window_ = nullptr;
-        TTF_Quit();  
+        TTF_Quit();
         SDL_Quit();
         return false;
     }
 
+    // Enable automatic scaling of the logical canvas to the real window size.
+    // All gameplay code keeps drawing in logical coordinates (e.g. 900x900)
+    // and SDL maps that to the actual framebuffer, centered, with letterbox.
+    SDL_RenderSetLogicalSize(renderer_, logicalWidth_, logicalHeight_);
+
+#ifdef AURORA_RELEASE
+    // Release builds should take the whole screen. FULLSCREEN_DESKTOP uses the
+    // current display resolution (no video mode change), so it works on any
+    // monitor/VMs and pairs with the logical-size scaling above to fill the
+    // screen without distorting the game.
+    if (SDL_SetWindowFullscreen(window_, SDL_WINDOW_FULLSCREEN_DESKTOP) != 0) {
+        std::cerr << "SDL_SetWindowFullscreen failed: " << SDL_GetError() << '\n';
+        // Not fatal: the window stays at the design size.
+    }
+#endif
+
     return true;
 }
-
 // -----------------------------------------------------------------------------
 // Font management
 // -----------------------------------------------------------------------------

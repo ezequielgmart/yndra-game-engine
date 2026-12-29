@@ -1,3 +1,7 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -57,6 +61,8 @@ namespace aurora {
 
         virtual void drawColliderCircle(float cx, float cy, float radius,
                                         Color tint = {255, 0, 0, 255}) = 0;
+
+        virtual void drawRect(Rect dst, Color tint, bool filled) = 0;
 
         virtual void endFrame() = 0;
         virtual bool pumpEvents(IInput& input) = 0;

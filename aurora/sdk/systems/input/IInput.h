@@ -1,15 +1,11 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
 #pragma once
 #include "key.h"
 
-
-// Forward declaration of SDL's event union. We only need the NAME here to
-// accept a reference; the full definition is only required in .cpp files that
-// actually touch the event (SDLInput.cpp). This keeps IInput free of SDL headers.
 union SDL_Event;
-
-// Abstract input interface. Mirrors the IRenderer philosophy: the engine only
-// depends on this contract, never on SDL. A different backend (e.g. GLFW)
-// could implement it without touching game code.
 
 namespace aurora { 
 

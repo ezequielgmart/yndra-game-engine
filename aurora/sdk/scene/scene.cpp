@@ -1,3 +1,7 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
 #include "scene.h"
 #include "components/transform/transform.h"
 #include <algorithm>   // std::remove_if
@@ -37,20 +41,19 @@ namespace aurora {
     }
 
 
-    void Scene::flushDestroyRequests() {
-        // First: propagate the destroy request to every descendant of any
-        // object that is being destroyed. We do this in a first pass so that
-        // ordering (parent before/after child in the vector) never matters.
+  void Scene::flushDestroyRequests() {
         for (const auto& obj : gameObjects_) {
             if (obj && obj->isDestroyRequested()) {
                 requestDestroyTree(obj.get());
             }
         }
 
-        // Second: erase everything marked. Notify BEFORE erasing so
-        // onDestroy() runs while the object is still fully alive.
         for (auto it = gameObjects_.begin(); it != gameObjects_.end(); ) {
             if ((*it) && (*it)->isDestroyRequested()) {
+                // notifyDestroy() runs while the object is alive; then erase
+                // frees it. ~GameObject() (see game_object.cpp) removes this
+                // node from its parent's children_ list so no dangling pointer
+                // survives in the hierarchy.
                 (*it)->notifyDestroy();
                 it = gameObjects_.erase(it);
             } else {
@@ -58,7 +61,6 @@ namespace aurora {
             }
         }
     }
-
     void Scene::requestDestroyTree(GameObject* obj) {
         if (!obj) return;
         obj->requestDestroy();

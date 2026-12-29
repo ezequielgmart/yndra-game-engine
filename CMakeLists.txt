@@ -15,7 +15,7 @@ find_package(SDL2 CONFIG REQUIRED)
 find_package(SDL2_image CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(SDL2_ttf REQUIRED)
-find_package(SDL2_mixer REQUIRED)  
+find_package(SDL2_mixer REQUIRED)
 
 # 2. Python embedding (pybind11) ----------------------------------------------
 # IMPORTANT: force the mingw64 Python. The `py -3` / python.org install uses
@@ -66,15 +66,34 @@ target_link_libraries(aurora PRIVATE
     nlohmann_json::nlohmann_json
     pybind11::embed
     Python3::Python
-    SDL2_mixer::SDL2_mixer     
+    SDL2_mixer::SDL2_mixer
 )
 
-# 7. Compiler flags ------------------------------------------------------------
+# 7. Compiler flags + release macro -------------------------------------------
+# -Wall/-Wextra/-Wpedantic for every build.
+# -g ONLY for Debug; Release uses -O2 and no debug symbols.
+# (CMake already defines -DNDEBUG for Release, so assert() is disabled there.)
 target_compile_options(aurora PRIVATE
-    $<$<CXX_COMPILER_ID:GNU>:-Wall -Wextra -Wpedantic -g>
+    $<$<CXX_COMPILER_ID:GNU>:-Wall -Wextra -Wpedantic>
+    $<$<CONFIG:Debug>:-g>
+    $<$<CONFIG:Release>:-O2>
 )
 
-# 8. Copy the DLLs next to the executable (needed on Windows) -------------------
+# AURORA_RELEASE is defined ONLY for Release builds. Code uses it to strip
+# debug-only paths (collider overlay, debug logs, escape toggle).
+target_compile_definitions(aurora PRIVATE
+    $<$<CONFIG:Release>:AURORA_RELEASE>
+)
+
+# 7b. Windows subsystem: NO console in Release --------------------------------
+# WIN32_EXECUTABLE TRUE links the exe as a GUI-subsystem PE (MinGW adds
+# -mwindows), so double-clicking it does NOT spawn a console window.
+# In Debug we keep it FALSE (console app) so std::cout/printf stay visible.
+set_target_properties(aurora PROPERTIES
+    WIN32_EXECUTABLE $<IF:$<CONFIG:Release>,TRUE,FALSE>
+)
+
+# 8. Copy the DLLs next to the executable (needed on Windows) ------------------
 add_custom_command(TARGET aurora POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         # Use the mingw64 bin dir: that is the toolchain CMake actually uses here.

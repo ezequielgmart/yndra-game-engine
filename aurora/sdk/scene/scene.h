@@ -1,20 +1,12 @@
-/*
-key points: 
- 
-1 GameObject* createGameObject(...) returns a non-owning raw pointer (the Scene retains ownership). Same pattern as addComponent returning T*.
-2 Optional x/y with defaults (default parameters). This allows you to create an object without a position and place it later via Transform.
-3 Private nextId_; a unique ID is always generated per createGameObject call. It is never reused (even if you destroy the object). That is contractual: monotonic IDs.
-4 No setter for nextId_. The ID is controlled by Scene, not the outside world.
-5 Non-copyable (same reasoning as GameObject). Movable is fine if you want it, or = delete as well. Do you want to = delete move too? To keep it simple, yes, delete both. The Scene doesn't move.
-6 - Full #include "game_object.h" — yes, we include it here because GameObject cannot be forward-declared (we use it as a concrete type, not as an incomplete pointer, in createGameObject). Just remember that game_object.h only forward-declares Component, so there is no circular dependency with Scene.
-
-*/
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 #pragma once
 #include <vector>
 #include <memory>
 #include <string>
-#include <functional>   // std::function for forEachObject
+#include <functional>    
 #include "game_objects/game_object.h"
 
 namespace aurora { 
