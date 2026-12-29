@@ -62,6 +62,8 @@ namespace aurora {
         virtual void drawColliderCircle(float cx, float cy, float radius,
                                         Color tint = {255, 0, 0, 255}) = 0;
 
+        virtual void drawRect(Rect dst, Color tint, bool filled) = 0;
+
         virtual void endFrame() = 0;
         virtual bool pumpEvents(IInput& input) = 0;
     };

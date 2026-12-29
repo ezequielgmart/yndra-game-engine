@@ -16,6 +16,13 @@
       ]
     },
     {
+      "entity_id": "square-1",
+      "components": [
+        { "type": "Transform", "data": { "x": 450.0, "y": 450.0, "rotation": 0.0, "scale": 1.0 } },
+        { "type": "ShapeRender", "data": { "width": 900.0, "height": 900.0, "filled": false, "color": [40, 120, 220, 255] } }
+      ]
+    },
+    {
       "entity_id": "wall-top-1",
       "components": [
         {

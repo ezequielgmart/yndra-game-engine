@@ -54,6 +54,8 @@ public:
     void drawColliderCircle(float cx, float cy, float radius,
                             aurora::Color tint) override;
 
+    void drawRect(aurora::Rect dst, aurora::Color tint, bool filled) override;
+
     void beginFrame() override;
     void clear(aurora::Color c) override;
     void endFrame() override;

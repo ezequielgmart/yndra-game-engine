@@ -26,6 +26,8 @@
 #include "components/flat/ui_flat.h"      
 #include "components/audio/audio_source_2d.h"        
 #include "components/registry/component_registry.h"  
+#include "components/render/text_render.h"
+#include "components/render/shape_render.h"
 
 #include <nlohmann/json.hpp>
 #include <cstdio>
@@ -308,6 +310,33 @@ void applyComponentData(Component& component, const nlohmann::json& data,
         }
         s->setWidth(data.value("width",  s->getWidth()));
         s->setHeight(data.value("height", s->getHeight()));
+        return;
+    }
+
+        // ---- ShapeRender (rect without texture) --------------------------------
+    if (auto* sh = dynamic_cast<ShapeRender*>(&component)) {
+        sh->setWidth(data.value("width",  sh->getWidth()));
+        sh->setHeight(data.value("height", sh->getHeight()));
+
+        if (data.contains("filled") && data["filled"].is_boolean()) {
+            sh->setFilled(data["filled"].get<bool>());
+        }
+
+        // Color: same ARRAY [r,g,b,a] contract as TextRenderer. Kept in sync:
+        // 4 ints 0-255; a malformed color is ignored (component keeps default).
+        if (data.contains("color") && data["color"].is_array() &&
+            data["color"].size() == 4) {
+            const auto& c = data["color"];
+            if (c[0].is_number_integer() && c[1].is_number_integer() &&
+                c[2].is_number_integer() && c[3].is_number_integer()) {
+                sh->setColor(Color{
+                    static_cast<uint8_t>(c[0].get<int>()),
+                    static_cast<uint8_t>(c[1].get<int>()),
+                    static_cast<uint8_t>(c[2].get<int>()),
+                    static_cast<uint8_t>(c[3].get<int>())
+                });
+            }
+        }
         return;
     }
 
