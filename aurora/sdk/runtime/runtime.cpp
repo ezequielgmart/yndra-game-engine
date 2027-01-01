@@ -27,8 +27,8 @@
 
 namespace aurora {
 
-    Runtime::Runtime(IRenderer* renderer)
-        : renderer_(renderer) {
+    Runtime::Runtime(IRenderer* renderer, Color clearColor)
+        : renderer_(renderer), clearColor_(clearColor) {
 
         // Build the manager once. It needs the renderer to upload textures.
         // Guard against a null renderer: leave resources_ null and bail in run().
@@ -41,18 +41,15 @@ namespace aurora {
     }
     
     Runtime::~Runtime() {
-
         PythonEngine::instance().shutdown();
-
         World::instance().setResourcesManager(nullptr);
-        
         // Free GPU textures while the renderer is still alive, then release
         // the manager. This keeps the destruction order safe.
         if (resources_) {
             resources_->clear();
         }
     }
-    
+        
 
 
     void Runtime::run() {
@@ -217,7 +214,7 @@ namespace aurora {
 
             // ---- RENDER: ALL scenes (E) ----
             renderer_->beginFrame();
-            renderer_->clear(Color{ 0, 0, 0, 255 });
+            renderer_->clear(clearColor_);
 
             for (const auto& s : scenes) renderSystem.draw(s.get(), *renderer_, *resources_);
 

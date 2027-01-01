@@ -19,7 +19,7 @@ planned and not part of this repository yet — see [Future features](#future-fe
 > top of it. The CMake project is named `YndraGameEngine` and its executable
 > target is `aurora`.
 
----
+
 
 ## Table of Contents
 
@@ -55,10 +55,8 @@ Aurora is a **C++20** engine core designed so that:
 - **Scenes and prefabs are data** — level and prefab definitions are JSON, which
   keeps the runtime and the future editor on the same contract.
 
-
-
 For the internal design (ownership, startup sequence, frame loop, dependency
-rules) read [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md).
+rules) read [`ARCHITECTURE.md`](./ARCHITECTURE.md).
 
 ---
 
@@ -69,8 +67,7 @@ builds with CMake and Ninja and links against:
 
 - **Compiler:** MinGW-w64 `g++` (C++20)
 - **CMake** ≥ 3.20 and **Ninja**
-
-- **SDL2**, **SDL2_image**, **SDL2_ttf**, **SDL2_mixer** (audio)
+- **SDL2**, **SDL2_image**, **SDL2_ttf**
 - **nlohmann_json**
 - **Python 3** from the `mingw64` environment (the `py -3` / python.org install
   uses MSVC libraries that MinGW cannot link against)
@@ -100,11 +97,10 @@ elsewhere.
      mingw-w64-x86_64-nlohmann_json
    ```
 
-   Python must be the **MSYS2 mingw64** build; check with
-   `python -c "import sys; print(sys.executable)"`.
+   Python must be the **MSYS2 mingw64** build; check with `python -c "import sys; print(sys.executable)"`.
 
-3. Clone the repository and run the build wrapper from the project root (use
-   the MSYS2 shell so it picks up the MSYS2 Python).
+3. Clone the repository and use the build wrapper from the project root (it
+   uses the MSYS2 python as well, so run it from the MSYS2 shell).
 
 ---
 
@@ -114,17 +110,23 @@ The root `main.py` is a thin CMake wrapper. It requires an explicit flag — wit
 no flags it prints usage:
 
 ```bash
-python main.py --build        # configure (if needed) + incremental build
-python main.py --build --run  # build, then launch the executable
-python main.py --run          # launch the already-built executable
+python main.py --build             # build Release + stage data + pack dist/
+python main.py --build --run       # build Release, then launch dist/aurora.exe
+python main.py --run               # launch the already-built executable
+python main.py --build --debug     # build Debug into build/
+python main.py --build --release   # build Release explicitly
 ```
 
-The first `--build` configures CMake into `build/` with the Ninja generator;
-later builds are incremental. `CONFIGURE_DEPENDS` in `CMakeLists.txt` picks up
-newly added `.cpp` files automatically, so no manual reconfigure is needed. The
-result is `build/aurora.exe`.
+Release builds go to `dist/`, use the GUI subsystem (no console window) and are
+packed by `pack_release.py`: the executable's DLL dependencies are resolved with
+`ldd` (full transitive tree) and the Python stdlib is bundled under
+`dist/python/`, so `dist/` runs on a clean Windows machine without MSYS2 or
+Python. After packing, `main.py` verifies the portable layout and aborts if any
+mandatory file is missing. Debug builds go to `build/` and stay console apps.
 
-You can also drive CMake directly:
+`CONFIGURE_DEPENDS` in `CMakeLists.txt` picks up newly added `.cpp` files
+automatically, so no manual reconfigure is needed. You can also drive CMake
+directly:
 
 ```bash
 cmake -S . -B build -G Ninja
@@ -132,22 +134,47 @@ cmake --build build
 ./build/aurora.exe
 ```
 
-The sample game expects to be launched with `build/` as the working directory
-(it resolves `../examples/brick_breakers/...`). `python main.py --run` already
-sets that working directory for you.
-
 **Controls in the sample game:** move the paddle with the keyboard; press
 `Escape` to toggle the collider debug overlay.
 
 ---
 
+## Export a Game
+
+
+A game is data, not code: the `aurora` executable is built from the engine SDK
+plus the thin Windows host, and a game is a folder with `config/`, `levels/`
+and `assets/`. Each sample game ships an interactive exporter:
+
+```bash
+python examples/brick_breakers/export.py
+```
+
+It then:
+
+1. Asks for an output **parent** folder and a **game name**.
+2. Creates `<parent>/<game name>/` (replacing it if it already exists; the
+   parent folder itself is never deleted).
+3. Locates the runtime template at `templates/runtime/Win32` (by walking up the
+   repo tree) and copies it into the game folder, skipping `_deps`,
+   `__pycache__` and `*.pyc`.
+4. Renames `aurora.exe` to `<game name>.exe`.
+5. Copies the game's `assets/`, `config/` and `levels/` folders next to the
+   renamed executable.
+
+The exported folder is self-contained: double-click `<game name>.exe` inside it
+to play. (`templates/` is a generated artifact and is git-ignored.)
+
 ## How a Project Is Laid Out
 
-A game is a folder under `examples/`:
+A game lives under `examples/<game>/` and is **pure data**: the engine executable
+is built from `aurora/sdk` + `aurora/runtime` only (no game `main.cpp` or game
+`src/**/*.cpp` is compiled in). The game folder is discovered at runtime through
+`project.json`:
 
 ```
 examples/brick_breakers/
-  main.cpp                    # assembles backends, World config, Runtime
+  export.py                   # interactive exporter (template + game data)
   config/project.json         # project name, display size, boot scene, paths, game events
   levels/*.json               # level definitions (game_objects + components)
   assets/
@@ -156,6 +183,15 @@ examples/brick_breakers/
     prefabs/*.json            # prefab templates (+ prefabs_index.json, auto-generated)
     scripts/**/*.py           # Python behaviours (+ scripts_index.json, auto-generated)
 ```
+
+---
+Note that `CMakeLists.txt` expects the libraries under `C:/msys64/mingw64` (and
+copies `SDL2.dll`, `SDL2_image.dll`, `SDL2_mixer.dll`, `SDL2_ttf.dll` and
+`libpython3.14.dll` next to the executable after building). Adjust those paths
+if your MSYS2 installation is elsewhere. For Release, `pack_release.py` runs
+`ldd` to collect the full transitive DLL tree (from `mingw64` and `ucrt64`) and
+bundles the Python stdlib.
+---
 
 `config/project.json` defines the project:
 
@@ -182,7 +218,6 @@ A level is a list of `game_objects`; each entity has an `entity_id`, an optional
     { "type": "Transform", "data": { "x": 400.0, "y": 850.0 } },
     { "type": "BoxCollider", "data": { "width": 180.0, "height": 20.0 } },
     { "type": "SpriteRender", "data": { "sprite": "paddle_white_125x25", "width": 180.0, "height": 20.0 } },
-    { "type": "AudioSource2D", "data": { "clip": "bounce_paddle", "volume": 1.0 } },
     { "type": "PaddleController", "data": {} }
   ]
 }
@@ -210,7 +245,11 @@ class BallMotor(CustomBehaviour):
     def on_update(self, dt: float) -> None:
         self.game_object.transform.x += 60.0 * dt
 ```
-[`docs/engine/scripting/python-bindings-api.md`](./docs/engine/scripting/python-bindings-api.md).
+
+Attach it in a level with `{ "type": "BallMotor", "data": {} }`. Available hooks:
+`on_init`, `on_enable`, `on_disable`, `on_destroy`, `on_update`,
+`on_fixed_update`, `on_collision_enter`, `on_trigger_enter`, `on_trigger_exit`.
+The full Python API is described in [`scripting/python-bindings-api.md`](./scripting/python-bindings-api.md).
 
 ### C++ (for engine components)
 
@@ -240,7 +279,7 @@ AURORA_REGISTER_COMPONENT("DriftRight", DriftRight)
 ```
 
 The registry lets a level JSON create it by string name. Per-component details
-are in [`docs/engine/components/`](./docs/engine/components/).
+are in [`components/`](./components/).
 
 ---
 
@@ -255,7 +294,7 @@ aurora/sdk/                # Aurora core (C++20, namespace aurora)
                            #   SpriteRender, TextRender, Colliders, UIFlat,
                            #   CustomBehaviour, ComponentRegistry
   scene/                   # Scene + SceneManager
-  runtime/                 # Runtime (main loop)
+  runtime/                 # Runtime (main loop) + Bootstrap (entrypoint)
   world/                   # World singleton, EventBus, EventRegistry
   systems/render/          # IRenderer, RenderSystem, SDLRenderer
   systems/input/           # IInput, SDLInput, Key
@@ -264,27 +303,31 @@ aurora/sdk/                # Aurora core (C++20, namespace aurora)
   scripting/               # PythonEngine, PythonBindings, ScriptBehaviour
   utils/                   # json_handler
 
-examples/brick_breakers/   # sample game built on Aurora
-docs/architecture/         # ARCHITECTURE.md (system skeleton)
-docs/engine/               # engine reference: components, systems, features, scripting
-main.py                    # CMake wrapper (--build / --run)
-CMakeLists.txt             # core + sample game target
+aurora/runtime/            # Windows host: WinRuntime.cpp (main -> BootstrapRun)
+examples/brick_breakers/   # sample game (data only) + export.py
+examples/snake/            # second sample game + export.py
+docs/                      # ARCHITECTURE.md + engine reference
+main.py                    # CMake wrapper (--build / --run / --release / --debug)
+pack_release.py            # Release DLL packer (ldd) + Python stdlib bundler
+CMakeLists.txt             # engine target (SDK + runtime host only)
 ```
 
 ---
 
-  system skeleton: layers, ownership, startup sequence, frame loop, dependency
-  rules.
-- [`docs/engine/components/`](./docs/engine/components/) — `Component`,
-  `Transform`, `Body2D`, `SpriteRender`, colliders, `CustomBehaviour`,
-  `ComponentRegistry`.
-- [`docs/engine/systems/`](./docs/engine/systems/) —
-  `IRenderer`/`SDLRenderer`/`RenderSystem`, `IInput`/`SDLInput`,
-  `BasicPhysicsSystem`.
-- [`docs/engine/features/`](./docs/engine/features/) — `Clock & Time`,
-  `EventBus`, `GameObject`, `Runtime`, `Scene`, `World`.
-- [`docs/engine/scripting/python-bindings-api.md`](./docs/engine/scripting/python-bindings-api.md) —
+## Documents
+
+- [`ARCHITECTURE.md`](./ARCHITECTURE.md) — system skeleton: layers, ownership,
+  startup sequence, frame loop, dependency rules.
+- [`components/`](./components/) — `Component`, `Transform`, `Body2D`,
+  `SpriteRender`, colliders, `CustomBehaviour`, `ComponentRegistry`.
+- [`systems/`](./systems/) — `IRenderer`/`SDLRenderer`/`RenderSystem`,
+  `IInput`/`SDLInput`, `BasicPhysicsSystem`.
+- [`features/`](./features/) — `Clock & Time`, `EventBus`, `GameObject`,
+  `Runtime`, `Scene`, `World`.
+- [`scripting/python-bindings-api.md`](./scripting/python-bindings-api.md) —
   Python API exposed by Aurora.
+- [`docs/engine/features/Bootstrap.md`](./docs/engine/features/Bootstrap.md) —
+engine entrypoint (`BootstrapRun`) and startup/teardown sequence.
 
 ---
 
@@ -305,8 +348,12 @@ not implemented in this repository yet.
 
 ## License
 
-The engine and editor code are licensed under the **Mozilla Public License 2.0
-(MPL-2.0)**. See the [`LICENSE.md`](./LICENSE.md) file for the full license text.
+The engine and editor code are intended to be licensed under the **Mozilla
+Public License 2.0 (MPL-2.0)**.
+
+> **Note:** the final license choice still needs to be confirmed in the
+> repository; see the [`LICENSE.md`](../../LICENSE.md) file at the root for the
+> current license text.
 
 MPL-2.0 is chosen as a balance between openness and real-world usability:
 

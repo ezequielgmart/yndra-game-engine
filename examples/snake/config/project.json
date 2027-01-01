@@ -1,0 +1,20 @@
+{
+    "project_name":"Snake",
+    "width":1920,
+    "height":1080,
+    "game_scene_boot": "bootstrap",
+
+    "paths": {
+        "assets": "assets",
+        "levels": "levels",
+        "config": "config"
+    },
+
+    "scenes":[
+        {}
+    ],
+
+    "game_events": {
+
+    }
+}
