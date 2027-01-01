@@ -3,7 +3,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 #pragma once
-
+#include "systems/render/render_types.h"
 #include <memory>                  
 #include "clock/clock.h"
 #include "clock/time.h"
@@ -17,7 +17,11 @@ namespace aurora {
     // render, present. It knows NOTHING about brick_breakers.
     class Runtime {
     public:
-        Runtime(IRenderer* renderer);
+
+        // Constructor now takes an optional clear color so the loop no longer
+        // hard-codes {0,0,0,255}. Default value keeps source compatibility with
+        // any existing caller that only passed a renderer.
+        explicit Runtime(IRenderer* renderer, Color clearColor = Color{0, 0, 0, 255});
         ~Runtime();
         void run();   // blocks until the user quits
 
@@ -43,6 +47,7 @@ namespace aurora {
 
         Clock      clock_;         // measures real time between frames
         Time       time_;          // per-frame state exposed to gameplay
+        Color clearColor_{0, 0, 0, 255};
 
     };
 }

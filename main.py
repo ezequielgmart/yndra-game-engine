@@ -21,7 +21,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-import pack_release 
+import pack_release
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -29,7 +29,7 @@ import pack_release
 ROOT = Path(__file__).resolve().parent
 CMAKE = "cmake"  # Assumes cmake is on PATH.
 
-# Preset names must match aurora/CMakePresets.json's configurePresets/buildPresets.
+# Preset names must match CMakePresets.json's configurePresets/buildPresets.
 PRESET = {
     "debug":   {"configure": "debug",   "build": "debug",   "binary_dir": "build", "exe": "aurora.exe"},
     "release": {"configure": "release", "build": "release", "binary_dir": "dist",  "exe": "aurora.exe"},
@@ -48,6 +48,17 @@ _IGNORED_NAMES = {
     "scripts_index.json",
     "prefabs_index.json",
 }
+
+# DLLs that MUST be present in dist/ for the Release exe to start on a clean
+# Windows machine. Validated after packing; failure aborts the build.
+REQUIRED_RELEASE_FILES = (
+    "aurora.exe",
+    "SDL2.dll",
+    "SDL2_image.dll",
+    "SDL2_mixer.dll",
+    "SDL2_ttf.dll",
+    "libpython3.14.dll",
+)
 
 
 def configure(preset_name: str) -> int:
@@ -118,10 +129,35 @@ def stage_data(preset_name: str) -> int:
     return 0
 
 
+def verify_portable(preset_name: str) -> int:
+    """Verify that dist/ has the mandatory files to run on a clean Windows box.
+
+    This is a *cheap* check (file existence only). The real proof is running
+    dist/aurora.exe on a VM with no MSYS2 and no Python installed.
+    """
+    if preset_name != "release":
+        return 0
+
+    dist_dir = ROOT / PRESET[preset_name]["binary_dir"]
+    missing = [name for name in REQUIRED_RELEASE_FILES if not (dist_dir / name).exists()]
+    if missing:
+        print("[error] dist/ is not portable, missing: " + ", ".join(missing))
+        return 1
+
+    # Python stdlib must be bundled under dist/python/lib/python3.14.
+    stdlib = dist_dir / "python" / "lib" / "python3.14" / "os.py"
+    if not stdlib.exists():
+        print(f"[error] dist/ is not portable, Python stdlib missing: {stdlib}")
+        return 1
+
+    print(f"[verify] dist/ contains all {len(REQUIRED_RELEASE_FILES)} required files + Python stdlib.")
+    return 0
+
+
 def run(preset_name: str) -> int:
     """Run the game in the CURRENT console."""
     info = PRESET[preset_name]
-    
+
     build_dir = ROOT / info["binary_dir"]
     executable = build_dir / info["exe"]
 
@@ -130,7 +166,7 @@ def run(preset_name: str) -> int:
         return 1
 
     print("\n[run] Launching the game...\n")
-    # cwd is the binary dir so the dev fallback in main.cpp resolves.
+    # cwd is the binary dir so the dev fallback in WinRuntime.cpp resolves.
     return subprocess.run([str(executable)], cwd=build_dir).returncode
 
 
@@ -166,10 +202,13 @@ def main() -> int:
         # Release only: stage game data next to the exe.
         if stage_data(preset_name) != 0:
             return 1
-        # Release only: gather the DLL dependencies (ldd) into dist/.
+        # Release only: gather the DLL dependencies (ldd) into dist/ and
+        # verify the result is portable before declaring success.
         if preset_name == "release":
             exe = ROOT / PRESET[preset_name]["binary_dir"] / PRESET[preset_name]["exe"]
             if pack_release.pack(exe) != 0:
+                return 1
+            if verify_portable(preset_name) != 0:
                 return 1
     # --run: launch the built executable (in current console).
     if do_run:

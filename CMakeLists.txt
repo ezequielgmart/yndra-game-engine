@@ -36,17 +36,25 @@ FetchContent_Declare(pybind11
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE)   # silences the CMP0135 warning
 FetchContent_MakeAvailable(pybind11)
 
-# 3. Collect all .cpp files from the architecture ------------------------------
-#    CONFIGURE_DEPENDS re-scans the tree on every build, so adding/removing a
-#    .cpp is picked up automatically (no manual reconfigure required).
-file(GLOB_RECURSE SDK_SOURCES  CONFIGURE_DEPENDS "aurora/sdk/**/*.cpp")
-file(GLOB_RECURSE GAME_SOURCES CONFIGURE_DEPENDS "examples/brick_breakers/src/**/*.cpp")
+# 3. Collect all .cpp files from the engine SDK and the runtime host -----------
+#    GLOB_RECURSE is ALREADY recursive: a plain "*" is enough and "**" is NOT
+#    needed (and breaks flat-level files like aurora/runtime/WinRuntime.cpp).
+file(GLOB_RECURSE SDK_SOURCES     CONFIGURE_DEPENDS "aurora/sdk/*.cpp")
+file(GLOB_RECURSE RUNTIME_SOURCES CONFIGURE_DEPENDS "aurora/runtime/*.cpp")
+
+# Fail loud if the runtime host was not found, instead of producing a
+# cryptic "undefined reference to SDL_main" at link time.
+if(NOT RUNTIME_SOURCES)
+    message(FATAL_ERROR "RUNTIME_SOURCES is empty: aurora/runtime/*.cpp matched nothing")
+endif()
 
 # 4. Executable ----------------------------------------------------------------
+#    Only the engine SDK and the runtime host are linked in.
+#    WinRuntime.cpp is compiled via ${RUNTIME_SOURCES}; the explicit line is
+#    dropped to avoid a duplicate-source error if the glob already includes it.
 add_executable(aurora
-    examples/brick_breakers/main.cpp
     ${SDK_SOURCES}
-    ${GAME_SOURCES}
+    ${RUNTIME_SOURCES}
 )
 
 # 5. Include directories -------------------------------------------------------
@@ -54,12 +62,14 @@ add_executable(aurora
 target_include_directories(aurora PRIVATE
     aurora/sdk
     aurora/src
-    examples/brick_breakers
+    aurora/runtime
 )
 
 # 6. Link libraries ------------------------------------------------------------
 target_link_libraries(aurora PRIVATE
-    SDL2::SDL2main
+    # SDL2::SDL2main — NOT used: WinRuntime.cpp defines SDL_MAIN_HANDLED and
+    # provides its own main(). Linking SDL2main would pull its WinMain shim,
+    # which references SDL_main, causing an "undefined reference" at link.
     SDL2::SDL2
     SDL2_image::SDL2_image
     SDL2_ttf::SDL2_ttf
@@ -93,13 +103,21 @@ set_target_properties(aurora PROPERTIES
     WIN32_EXECUTABLE $<IF:$<CONFIG:Release>,TRUE,FALSE>
 )
 
-# 8. Copy the DLLs next to the executable (needed on Windows) ------------------
+# 8. Copy the immediate SDL2/Python DLLs next to the executable ---------------
+#    This is a convenient shortcut for Debug (no MSYS2 needed on PATH to run
+#    build/aurora.exe). It does NOT make a build portable on its own: the
+#    transitive tree (SDL2_mixer codecs, libstdc++/libgcc_s/libwinpthread,
+#    python3.14 dependency chain, ...) is handled by pack_release.py, which
+#    runs `ldd` on the exe and copies everything into dist/ for Release.
+#    In Release the packer overwrites whatever this step copies (it cleans
+#    *.dll first), so it is harmless.
 add_custom_command(TARGET aurora POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        # Use the mingw64 bin dir: that is the toolchain CMake actually uses here.
         "C:/msys64/mingw64/bin/SDL2.dll"
         "C:/msys64/mingw64/bin/SDL2_image.dll"
         "C:/msys64/mingw64/bin/SDL2_mixer.dll"
+        "C:/msys64/mingw64/bin/SDL2_ttf.dll"
         "C:/msys64/mingw64/bin/libpython3.14.dll"
         $<TARGET_FILE_DIR:aurora>
+    VERBATIM
 )
